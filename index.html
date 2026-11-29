@@ -811,7 +811,7 @@ body:has(#layer .modal) #toasts { top: 58px; }
     </div>
     <p class="t-foot">スマホはスティックとボタン、PCは WASD と J・K・L で操作</p>
     <p class="t-secret" id="t-secret" hidden></p>
-    <span class="t-ver">v202</span>
+    <span class="t-ver">v203</span>
   </section>
 
   <section id="scr-faction" class="scr" hidden>
@@ -3292,7 +3292,7 @@ async function mercJoinEvent() {
   if (typeof gameEvent === 'function') gameEvent('mercJoin', { pilot: m.pilot });
 }
 // 滅びた勢力のパイロット：行き場をなくし、しばらくすると生き残った勢力へ仕官してくる（プレイヤーへの申し出・他勢力への仕官）
-const RONIN = { wait: 3, chance: 0.09, aiChance: 0.035, askWait: [8, 12] }; // wait＝滅亡から動き出すまで、chance＝プレイヤーへの申し出（ターンごと）、aiChance＝ほかの勢力へ仕官する（1人・ターンごと）
+const RONIN = { wait: 3, chance: 0.05, aiChance: 0.06, askWait: [8, 12] }; // wait＝滅亡から動き出すまで、chance＝プレイヤーへの申し出（ターンごと）、aiChance＝ほかの勢力へ仕官する（1人・ターンごと）
 function roninPilots() {
   return Object.values(G.pilots).filter(p => p.named && p.alive !== false && !p.joinT && p.f !== 'mrc' && p.origin !== 'mrc' && G.fac[p.f] && !G.fac[p.f].alive
     && p.id !== STORY_CAST[p.origin]?.lead && !pilotAssigned(p.id));
