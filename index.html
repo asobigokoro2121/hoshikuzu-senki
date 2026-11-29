@@ -811,7 +811,7 @@ body:has(#layer .modal) #toasts { top: 58px; }
     </div>
     <p class="t-foot">スマホはスティックとボタン、PCは WASD と J・K・L で操作</p>
     <p class="t-secret" id="t-secret" hidden></p>
-    <span class="t-ver">v200</span>
+    <span class="t-ver">v201</span>
   </section>
 
   <section id="scr-faction" class="scr" hidden>
@@ -3055,6 +3055,7 @@ function eliminate(f, by) {
   for (const u of unitsOf(f)) destroyUnitSilently(u.uid);
   for (const a of areasOf(f)) { G.areas[a].owner = null; G.areas[a].q = []; }
   for (const pr of Object.values(G.areas)) if (pr.owner === f) pr.owner = null;
+  for (const p of Object.values(G.pilots)) if (p.f === f && p.named && p.alive !== false) { p.roninT = G.turn; p.roninBy = by; } // 行き場をなくしたパイロット（あとで仕官してくる）
   L(`${FAC[f].name}が${FAC[by].name}によって滅亡した。`, f === G.player ? 'bad' : 'big');
   if (typeof gameEvent === 'function') gameEvent('eliminate', { f, by });
 }
@@ -3197,7 +3198,7 @@ async function newTurn() {
   if (typeof rogueTurn === 'function') await rogueTurn(); // 巨大兵器の回復と出現
   await seasonTurn(); // 地形の季節
   await relicTurn(); // 古戦場の残骸
-  if (G.fac[G.player].alive) { refreshMercs(); await randomEvent(); if (typeof factionEvent === 'function') await factionEvent(); await wandererEvent(); await zephyrAwakenEvent(); await aceDuelEvent(); await mercJoinEvent(); await scenTurnEvents(); }
+  if (G.fac[G.player].alive) { refreshMercs(); await randomEvent(); if (typeof factionEvent === 'function') await factionEvent(); await wandererEvent(); await zephyrAwakenEvent(); await aceDuelEvent(); await mercJoinEvent(); await roninEvent(); await scenTurnEvents(); }
   if (typeof gameEvent === 'function') gameEvent('turn', {});
   checkOver();
 }
@@ -3289,6 +3290,38 @@ async function mercJoinEvent() {
   const ev = { title: '傭兵が仲間に', face: m.pilot, thumb: m.unit, body: `${MERC_LINES2[m.pilot] || ''}${P.name}と${UNITS[m.unit].name}が正式に仲間になり、${AREAS[unitArea(G.units[uid])].name}に加わった。` };
   L(`【${ev.title}】${P.name}と${UNITS[m.unit].name}が仲間になった（契約金 ${fmt(cost)}）。`, 'good'); await HOOKS.event(ev);
   if (typeof gameEvent === 'function') gameEvent('mercJoin', { pilot: m.pilot });
+}
+// 滅びた勢力のパイロット：行き場をなくし、しばらくすると生き残った勢力へ仕官してくる（プレイヤーへの申し出・他勢力への仕官）
+const RONIN = { wait: 2, chance: 0.16, aiChance: 0.05, askWait: [5, 9] }; // wait＝滅亡から動き出すまで、chance＝プレイヤーへの申し出（ターンごと）、aiChance＝ほかの勢力へ仕官する（1人・ターンごと）
+function roninPilots() {
+  return Object.values(G.pilots).filter(p => p.named && p.alive !== false && !p.joinT && p.f !== 'mrc' && p.origin !== 'mrc' && G.fac[p.f] && !G.fac[p.f].alive
+    && p.id !== STORY_CAST[p.origin]?.lead && !pilotAssigned(p.id));
+}
+async function roninEvent() {
+  const ps = roninPilots(); if (!ps.length) return;
+  for (const p of ps) if (p.roninT == null) p.roninT = G.turn; // 滅亡したターン（前のセーブでは、いまから数える）
+  const ready = ps.filter(p => G.turn - p.roninT >= RONIN.wait);
+  // ほかの勢力への仕官
+  for (const p of ready) {
+    if (Math.random() > RONIN.aiChance) continue;
+    const to = pick(FACTIONS.filter(F => F.id !== G.player && G.fac[F.id]?.alive).map(F => F.id)); if (!to) break;
+    const was = p.f; p.f = to; G.fac[to].free.push(p.id); delete p.roninT; delete p.roninAsk;
+    L(`【仕官】滅びた${FAC[was].short}の${p.name}が、${FAC[to].name}に仕官した。`, 'event');
+  }
+  // プレイヤーへの申し出
+  if (G.evT === G.turn) return; // 同じターンに出来事が重なりすぎないように
+  const cand = ready.filter(p => G.fac[p.f] && !G.fac[p.f].alive && G.turn >= (p.roninAsk || 0));
+  if (!cand.length || Math.random() > RONIN.chance) return;
+  const p = pick(cand), was = p.f, mine = p.roninBy === G.player; G.evT = G.turn;
+  const line = mine ? `「${FAC[was].short}は、もうありません。あなたの軍の強さは、戦場でこの身に刻まれました。……この腕を、あなたのもとで使ってもらえませんか」`
+    : `「${FAC[was].name}は${p.roninBy && FAC[p.roninBy] ? FAC[p.roninBy].short + 'に' : ''}敗れました。帰る場所はもうありませんが、まだ戦えます。あなたの軍に加えてもらえませんか」`;
+  const c = await HOOKS.choice({ title: '仕官の申し出', face: p.id, body: `${line}<br>滅びた${FAC[was].name}のパイロット「${p.name}」（Lv${p.lv || 1}・射${p.sh} 格${p.me} 特${p.sp}）が、仕官を願い出てきた。<br><span class="dim">迎え入れると、待機中のパイロットとして加わる。断ると、ほかの勢力へ仕官することもある。</span>`,
+    options: ['迎え入れる', '断る'] });
+  if (c !== 0) { p.roninAsk = G.turn + randi(...RONIN.askWait); L(`【仕官】${p.name}の仕官の申し出を断った。`, 'event'); return; }
+  p.f = G.player; G.fac[G.player].free.push(p.id); delete p.roninT; delete p.roninAsk; G.enc.pilots[p.id] = 1;
+  L(`【仕官】滅びた${FAC[was].short}の${p.name}が仲間に加わった。`, 'good');
+  if (typeof note === 'function') note({ kind: 'join', pid: p.id });
+  if (typeof gameEvent === 'function') gameEvent('roninJoin', { pilot: p.id });
 }
 const MERC_LINES = { m_jin: '「……雇われるたびに、お前の軍の飯がうまくなる。そろそろ腰を落ち着けてもいい」', m_boros: '「この歳になると、毎回違う旗の下で戦うのは骨でな。どうだ、この老いぼれを丸ごと買わんか」', m_saya: '「次も、その次も呼ぶつもりなら――いっそ、私を手元に置いたら？」', m_hydra: '「毎度ご贔屓に！　いっそ専属契約といかないか？　八つめの首は、お前の軍の旗にしてやる」' };
 const MERC_LINES2 = { m_jin: '「今日から、ここが俺の帰る場所だ」', m_boros: '「よし、雇い主を置いて逃げたことは一度もない。これからもな」', m_saya: '「……契約成立。消えたりしないから、安心して」', m_hydra: '「一座の看板は、今日からお前の軍だ！」' };
@@ -16214,6 +16247,7 @@ async function openHelp() {
     <h4>エースの一騎打ち</h4><p>ときどき敵勢力のエースが、自軍のエースを名指しで一騎打ちに呼び出します。一騎打ちではどちらも捕まらず、機体も失われません。勝つと相手の勢力の士気が下がり、数ターンのあいだ攻撃力が下がります。負けると相手の士気が上がり、断ると自軍の士気が少し下がります。</p>
     <h4>古戦場の残骸</h4><p>ときどき、自軍のまわりのエリアで旧時代の機体の残骸が見つかります（地図に「？」の印）。自軍の部隊（母艦）をそのエリアに入れておくと、ターンの始めに調べます。試作機の部品を3つ集めると、旧時代の試作機が1機組み上がります。しばらくたつと、残骸はほかの勢力に持ち去られます。</p>
     <h4>天候</h4><p>ときどき、ある地形に数ターンだけ天候の変化（砂嵐・大しけ・濃霧・長雨・太陽風）が起きます。そのあいだ、その地形での戦闘では、その地形が得意（◎）な機体の動きが良くなり、それ以外の機体は鈍ります。いま起きている天候は、地図の上の欄に出ます。</p>
+    <h4>滅びた勢力のパイロット</h4><p>勢力が滅びると、そのパイロットたちは行き場をなくします。しばらくすると、生き残った勢力へ仕官を願い出てきます。あなたのもとに申し出が届いたら、迎え入れるか断るかを選べます。断ったパイロットや、申し出が届かなかったパイロットは、ほかの勢力へ仕官することもあります。</p>
     <h4>パイロットの相性</h4><p>決まった2人のパイロットが同じ戦闘に出ると、2人とも与えるダメージが少し上がり、戦闘の始めに掛け合いをします。見つけた相性は図鑑の「パイロット」に載ります。</p>
     <h4>特殊能力</h4><p>一部の機体は特殊能力を持っています。自己再生（戦闘中にHPが回復）・リアクティブ装甲（実弾に強い）・ステルス（遠くからの射撃をかわす）・オーバードライブ（HPが半分を切ると速く強くなる）・指揮管制（近くの味方の攻撃力アップ）・修理フィールド（近くの味方を回復）などがあります。</p>
     <h4>勢力の強さ</h4><p>どの勢力も、はじめの資金と収入の計算は同じです。勢力ごとの差は資金ではなく、戦い方の特性でつけています。勢力選びの画面で特性を確認できます。</p>
