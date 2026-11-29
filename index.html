@@ -817,7 +817,7 @@ body:has(#layer .modal) #toasts { top: 58px; }
     </div>
     <p class="t-foot">スマホはスティックとボタン、PCは WASD と J・K・L で操作</p>
     <p class="t-secret" id="t-secret" hidden></p>
-    <span class="t-ver">v205</span>
+    <span class="t-ver">v206</span>
   </section>
 
   <section id="scr-faction" class="scr" hidden>
@@ -12297,6 +12297,7 @@ function pilotFace(pilot, size = 40, o = {}) {
   const cv = document.createElement('canvas'); cv.width = cv.height = Math.round(size * Math.min(2, window.devicePixelRatio || 1));
   cv.style.width = cv.style.height = size + 'px'; cv.className = 'pface';
   if (pilot) cv.getContext('2d').drawImage(faceCanvas(pilot, size, o.ex || 'normal', { crop: o.crop || 'head', flip: o.flip }), 0, 0);
+  if (pilot && PFACE.of(pilot) && !PFACE.ready(pilot)) cv.dataset.stale = '1'; // 顔の画像がまだ読み込み中：読み込めたら描き直す
   return cv;
 }
 
@@ -12852,16 +12853,26 @@ const FACE4 = (() => {
 // 名前つきパイロットは描き起こし画像（右向き）。ほかは従来の描画
 const PFACE = (() => {
   const D = typeof PFACE_DATA !== 'undefined' ? PFACE_DATA : { S: 256, sheets: {} }, map = {};
+  // 画像が読み込めたら、仮の絵で描いてしまった顔（data-stale）を描き直す
+  let redo = 0;
+  function faceLoaded() {
+    if (typeof FACE_CACHE !== 'undefined') FACE_CACHE.clear();
+    clearTimeout(redo); redo = setTimeout(() => {
+      if (typeof document === 'undefined' || typeof fillThumbs !== 'function') return;
+      let n = 0; document.querySelectorAll('canvas.pface[data-stale]').forEach(cv => { const el = cv.parentElement; if (el?.dataset.face) { el.innerHTML = ''; n++; } });
+      if (n) fillThumbs(document.body);
+    }, 60);
+  }
   const COL = { normal: 0, smile: 1, shout: 2, angry: 2, hurt: 3, sad: 3, pain: 3 };
   for (const s of Object.values(D.sheets)) {
     const im = new Image();
-    im.onload = () => { if (typeof FACE_CACHE !== 'undefined') FACE_CACHE.clear(); };
+    im.onload = faceLoaded;
     im.src = s.src;
     s.ids.forEach((id, r) => { map[id] = { im, r }; });
   }
   const mobs = {};
   for (const [f, s] of Object.entries(D.mobs || {})) {
-    const im = new Image(); im.onload = () => { if (typeof FACE_CACHE !== 'undefined') FACE_CACHE.clear(); }; im.src = s.src;
+    const im = new Image(); im.onload = faceLoaded; im.src = s.src;
     const H = [], N = []; [...s.helm].forEach((k, r) => (k === 'H' ? H : N).push(r));
     mobs[f] = { im, H, N };
   }
