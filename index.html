@@ -811,7 +811,7 @@ body:has(#layer .modal) #toasts { top: 58px; }
     </div>
     <p class="t-foot">スマホはスティックとボタン、PCは WASD と J・K・L で操作</p>
     <p class="t-secret" id="t-secret" hidden></p>
-    <span class="t-ver">v199</span>
+    <span class="t-ver">v200</span>
   </section>
 
   <section id="scr-faction" class="scr" hidden>
@@ -2347,10 +2347,10 @@ function mercJobCheck(ctx, pre) {
 }
 const SCENARIOS = [
   { id: 'hegemon', name: '巨大勢力の台頭', desc: 'ゲーム開始の時点で、どこか一つの勢力がまわりの土地を呑み込み、大きくなっている。' },
-  { id: 'giants', name: '巨大兵器の時代', desc: '巨大兵器が序盤から現れる。巨大兵器は眠らずに暴れ続け、倒すとすぐに次の一体が目を覚ます。ギガス・ハロー・レギオンの順に三体すべてが現れる。' },
+  { id: 'giants', name: '巨大兵器の時代', desc: '巨大兵器が序盤から現れる。巨大兵器は眠らずに暴れ続け、前の一体が暴れていても次の一体が目を覚ます。ギガス・ハロー・レギオンの順に三体すべてが現れ、同時に暴れることもある。' },
   { id: 'mercs', name: '傭兵団の独立', desc: '傭兵たちとゼファーが自由都市リベラで旗を揚げ、9つめの勢力「自由傭兵団」になっている。傭兵は雇えない。この戦況では自由傭兵団で遊ぶこともできる。' },
 ];
-const SCEN = { hegemonTake: 8, giantsFrom: 6, giantsChance: 0.3, giantsGap: 1 }; // 巨大兵器の時代：眠らない。倒されると giantsGap ターン後に必ず次の予兆が出る
+const SCEN = { hegemonTake: 8, giantsFrom: 6, giantsChance: 0.3, giantsGap: 1, giantsEvery: 4 }; // 巨大兵器の時代：眠らない。前の一体が現れて giantsEvery ターン、または倒されて giantsGap ターンで次の予兆が出る（同時に何体も暴れる）
 function scenNote() {
   if (G.scen === 'hegemon') return `${FAC[G.hegemon]?.name || ''}が大きく勢力を広げている。`;
   if (G.scen === 'giants') return '各地で旧時代の巨大兵器が目を覚まそうとしている。';
@@ -3731,7 +3731,7 @@ async function cpuPhase(f) {
         const o = G.areas[a].owner;
         if (o === f) continue;
         if (o && o === G.player && G.pact?.on && f !== G.hegemon) continue; // 包囲網の約束：加盟勢力はプレイヤーを攻めない
-        if (rogueAt(a) && my < roguePower() * 0.8) continue; // 巨大兵器には、十分な戦力がなければ挑まない
+        if (rogueAt(a) && my < roguePower(rogueIn(a)) * 0.8) continue; // 巨大兵器には、十分な戦力がなければ挑まない
         if (pinned && !squadsAt(a).some(s => s.f !== f)) continue; // 首都を離れるのは、迫る敵部隊を迎え撃つときだけ
         const kindV = { capital: 60, factory: 30, resource: 20, city: 15, launch: 12, port: 10, fort: 8 }[AREAS[a].kind] || 5;
         let score;
@@ -3771,6 +3771,7 @@ function serialize() { return JSON.stringify(G); }
 function deserialize(s) {
   G = JSON.parse(s);
   syncFactions(G.scen);
+  if (G.rogue && !G.rogues) G.rogues = [G.rogue]; delete G.rogue; // 前のセーブ：巨大兵器は1体だけの形
   for (const a of Object.values(AREAS)) if (!G.areas[a.id]) G.areas[a.id] = { owner: null, q: [] }; // 広がった地図：前のセーブにないエリアは中立
   for (const id of Object.keys(G.areas)) { if (!AREAS[id]) delete G.areas[id]; else queueOf(id); }
   for (const p of Object.values(PILOT_BASE)) if (p.f !== 'mrc' && !G.pilots[p.id]) G.pilots[p.id] = { ...p, origin: p.f, named: true, lv: 1, exp: 0, alive: true, joinT: Math.max(G.turn + 1, PILOT_JOIN[p.id] || 0) }; // 新しく増えたパイロット
@@ -3779,7 +3780,7 @@ function deserialize(s) {
 }
 
 // ===================== 暴走巨大兵器 =====================
-// 天下統一が近づくと、まれに巨大兵器が現れて暴れ出す（1回のゲームで1体だけ・同時には出ない）。
+// 天下統一が近づくと、まれに巨大兵器が現れて暴れ出す（ふだんは1回のゲームで1体だけ。戦況「巨大兵器の時代」では三体が次々に現れ、同時に暴れる）。
 // どの勢力にも属さず、隣の拠点を踏み荒らして持ち主のいない土地に変えていく。倒さなくてもクリアできる。
 const ROGUE_F = 'rog';
 const ROGUE = {
@@ -3820,17 +3821,22 @@ const ROGUE_TYPES = {
 };
 const ROGUE_BY_UNIT = Object.fromEntries(Object.values(ROGUE_TYPES).map(T => [T.unit, T]));
 const ROGUE_PILOT = { id: 'rog_core', name: '制御AI', sh: 58, me: 62, sp: 36, pil: 2, sen: 0, cmd: 0, skill: null };
-const rogueType = () => ROGUE_TYPES[G?.rogue?.k || 'gigas'];
-const rogueUnit = () => rogueType().unit;
-const rogueName = () => UNITS[rogueUnit()].name;
-function rogueOn() { return !!G && G.rogue?.st === 1; }
-function rogueAt(a) { return rogueOn() && G.rogue.area === a; }
-function rogueMaxHp() { return UNITS[rogueUnit()].hp; }
+// 巨大兵器の記録は G.rogues に並ぶ（巨大兵器の時代では、同時に何体も暴れることがある）。st 1＝暴れている、2＝倒された
+const roguesAll = () => (G && G.rogues) || [];
+const roguesOn = () => roguesAll().filter(R => R.st === 1);
+function rogueIn(a) { return roguesOn().find(R => R.area === a) || null; }
+const rogueCur = () => roguesOn()[0] || roguesAll()[roguesAll().length - 1] || null;
+const rogueType = (R = rogueCur()) => ROGUE_TYPES[R?.k || 'gigas'];
+const rogueUnit = R => rogueType(R).unit;
+const rogueName = R => UNITS[rogueUnit(R)].name;
+function rogueOn() { return !!G && roguesOn().length > 0; }
+function rogueAt(a) { return !!G && !!rogueIn(a); }
+function rogueMaxHp(R) { return UNITS[rogueUnit(R)].hp; }
 // CPUが挑むかどうかの目安（部隊の戦力と同じ物差し）
-function roguePower() { if (!rogueOn()) return 0; return (120 + rogueMaxHp() * 2) * 1.5 * (G.rogue.hp / rogueMaxHp()) * (1 + (rogueType().dmgK - 0.35) * 2); }
-function rogueSide() {
-  const T = UNITS[rogueUnit()];
-  return { f: ROGUE_F, sid: null, garrison: null, fort: null, ship: null, pool: [], cs: [{ uid: 'rogue', temp: true, t: T.id, name: T.name, hp: G.rogue.hp, maxHp: rogueMaxHp(), lv: 30, part: null, pilot: { ...ROGUE_PILOT }, f: ROGUE_F }] };
+function roguePower(R) { if (!R || R.st !== 1) return 0; return (120 + rogueMaxHp(R) * 2) * 1.5 * (R.hp / rogueMaxHp(R)) * (1 + (rogueType(R).dmgK - 0.35) * 2); }
+function rogueSide(R) {
+  const T = UNITS[rogueUnit(R)];
+  return { f: ROGUE_F, sid: null, garrison: null, fort: null, ship: null, pool: [], cs: [{ uid: 'rogue', temp: true, t: T.id, name: T.name, hp: R.hp, maxHp: rogueMaxHp(R), lv: 30, part: null, pilot: { ...ROGUE_PILOT }, f: ROGUE_F }] };
 }
 // いちばん大きい勢力
 function rogueLeader() {
@@ -3842,16 +3848,18 @@ function nearUnify() { return rogueLeader().share >= ROGUE.share || FACTIONS.fil
 
 // ターンの始め：回復と、出現の判定
 async function rogueTurn() {
-  const R = G.rogue;
-  if (R?.st === 1) { R.hp = Math.min(rogueMaxHp(), R.hp + Math.round(rogueMaxHp() * ROGUE.healTurn)); return; }
+  const on = roguesOn();
+  for (const R of on) R.hp = Math.min(rogueMaxHp(R), R.hp + Math.round(rogueMaxHp(R) * ROGUE.healTurn));
   if (G.rogueOmen) { const O = G.rogueOmen; if (G.turn >= O.at) { G.rogueOmen = null; await rogueSpawn(O.k); } return; } // 予兆のあと、決まったターンに現れる
-  if (G.scen === 'giants') { // 巨大兵器の時代：序盤から現れ、倒されると次の一体が目を覚ます（三体すべて）
+  if (G.scen === 'giants') { // 巨大兵器の時代：序盤から現れ、前の一体が暴れていても次々に目を覚ます（三体すべて・同時に暴れる）
     const left = ['gigas', 'ufo', 'legion'].filter(k => !(G.rogueSeen || []).includes(k)); // ギガス → ハロー → レギオンの順にだんだん強く
-    if (!left.length || (R && R.st === 1)) return;
-    if (R ? G.turn - (R.downT || 0) < SCEN.giantsGap : (G.turn < SCEN.giantsFrom || Math.random() > SCEN.giantsChance)) return; // 一体目は確率で、二体目からは倒された直後に必ず
+    if (!left.length) return;
+    const last = roguesAll()[roguesAll().length - 1];
+    if (!last) { if (G.turn < SCEN.giantsFrom || Math.random() > SCEN.giantsChance) return; } // 一体目は確率で
+    else if (last.st === 1 ? G.turn - last.born < SCEN.giantsEvery : G.turn - (last.downT || 0) < SCEN.giantsGap) return; // 二体目からは、前の一体が現れて少したつか、倒された直後に必ず
     await rogueOmen(left[0]); return;
   }
-  if (R || G.turn < ROGUE.from || !nearUnify() || Math.random() > ROGUE.chance) return;
+  if (on.length || roguesAll().length || G.turn < ROGUE.from || !nearUnify() || Math.random() > ROGUE.chance) return; // ふだんの戦況では1回のゲームで1体だけ
   await rogueOmen(pick(rogueKinds()));
 }
 // 出現の予兆：現れる2ターン前に知らせる（地上か宇宙か、だいたいの場所がわかる）
@@ -3872,20 +3880,20 @@ function rogueKinds() { return Object.keys(ROGUE_TYPES).filter(k => !ROGUE_TYPES
 async function rogueSpawn(k, at) {
   k = k || pick(rogueKinds());
   const T = ROGUE_TYPES[k];
-  const ok = a => T.maps.includes(AREAS[a].map) && kindOf(a) !== 'capital' && !squadsAt(a).length;
+  const ok = a => T.maps.includes(AREAS[a].map) && kindOf(a) !== 'capital' && !squadsAt(a).length && !rogueAt(a);
   let a = at || (T.home && ok(T.home) ? T.home : null);
   if (!a) { const lead = rogueLeader().f, c = Object.keys(AREAS).filter(ok); a = pick(c.filter(x => G.areas[x].owner === lead)) || pick(c); }
   if (!a) return;
   const prev = G.areas[a].owner;
-  G.rogue = { st: 1, k, area: a, hp: UNITS[T.unit].hp, born: G.turn }; (G.rogueSeen = G.rogueSeen || []).push(k);
-  if (prev) rogueRuin(a, prev, true);
+  const R = { st: 1, k, area: a, hp: UNITS[T.unit].hp, born: G.turn }; (G.rogues = G.rogues || []).push(R); (G.rogueSeen = G.rogueSeen || []).push(k);
+  if (prev) rogueRuin(a, prev, true, R);
   const ev = { title: T.title, thumb: T.unit, col: T.col,
     body: `${T.awake(a)}<br><span class="dim">倒さなくても統一はできます。戦闘のあとに1割、ターンが変わるたびに2割回復するので、倒すなら続けて攻めましょう。撃破すれば、多くの資源が手に入ります。</span>` };
   L(`【${T.title}】${AREAS[a].name}に巨大兵器「${UNITS[T.unit].name}」が現れた。`, 'big');
   await HOOKS.event(ev);
 }
 // 拠点を踏み荒らす：残っていた守備隊・部隊は隣の自領へ逃げる（逃げ場がなければつぶされる）。拠点は持ち主のない土地になる
-function rogueRuin(a, prev, quiet) {
+function rogueRuin(a, prev, quiet, R) {
   const A = G.areas[a];
   const back = retreatArea(prev, a, null);
   for (const u of unitsAt(a, prev)) { if (back) u.ar = back; else destroyUnitSilently(u.uid); }
@@ -3894,18 +3902,18 @@ function rogueRuin(a, prev, quiet) {
     if (b) sq.area = b; else { for (const uid of [...sq.units]) destroyUnitSilently(uid); freePilot(sq.ship.cap); delete G.squads[sq.sid]; }
   }
   A.owner = null; A.q = []; delete A.fh;
-  if (!quiet) L(`${rogueName()}が${AREAS[a].name}を荒らした。${FAC[prev].short}の拠点だった${AREAS[a].name}は、誰のものでもなくなった。`, prev === G.player ? 'bad' : 'big');
+  if (!quiet) L(`${rogueName(R)}が${AREAS[a].name}を荒らした。${FAC[prev].short}の拠点だった${AREAS[a].name}は、誰のものでもなくなった。`, prev === G.player ? 'bad' : 'big');
   if (typeof gameEvent === 'function') gameEvent('ruin', { area: a, prev });
 }
 // 戦闘のあと：受けた傷を残し、1割回復する。倒れたら撃破
-function rogueAfterBattle(res) {
-  const R = G.rogue, r = res.units.rogue;
-  if (!r) return;
+function rogueAfterBattle(res, R) {
+  const r = res.units.rogue;
+  if (!r || !R) return;
   if (r.dead || r.hp <= 0) { R.hp = 0; R.st = 2; return; }
-  R.hp = Math.min(rogueMaxHp(), Math.max(1, r.hp) + Math.round(rogueMaxHp() * ROGUE.healBattle));
+  R.hp = Math.min(rogueMaxHp(R), Math.max(1, r.hp) + Math.round(rogueMaxHp(R) * ROGUE.healBattle));
 }
-async function rogueDown(by) {
-  const R = G.rogue, T = rogueType(); R.st = 2; R.by = by; R.downT = G.turn;
+async function rogueDown(by, R = rogueCur()) {
+  const T = rogueType(R); R.st = 2; R.by = by; R.downT = G.turn;
   const F = G.fac[by];
   if (by === G.player) {
     F.funds += T.reward;
@@ -3915,12 +3923,12 @@ async function rogueDown(by) {
     if (typeof awardMedal === 'function') { awardMedal('giant'); if (R.k !== 'gigas') awardMedal('giant_' + R.k); if (G.giantKills >= 3) awardMedal('giant3'); }
     if (typeof records === 'function') { const RR = records(); RR.giants = RR.giants || {}; RR.giants[R.k] = (RR.giants[R.k] || 0) + 1; saveRecords(); } // 図鑑に載せる
     const ev = { title: '巨大兵器の撃破', thumb: T.unit, col: T.col, body: `${T.down}<br>残骸から資金 <b>${typeof fmt === "function" ? fmt(T.reward) : T.reward}</b> 相当の資源と、パーツ「${got.map(k => PARTS[k].name).join('」「')}」を回収した。` };
-    L(`【${ev.title}】${rogueName()}を撃破した。資金 +${T.reward}`, 'good');
+    L(`【${ev.title}】${rogueName(R)}を撃破した。資金 +${T.reward}`, 'good');
     await HOOKS.event(ev);
   } else {
     if (F) F.funds += Math.round(T.reward / 2);
-    const ev = { title: '巨大兵器の最期', thumb: T.unit, col: T.col, body: `${FAC[by].name}の部隊が、暴れていた${rogueName()}を撃破した。残骸の資源は${FAC[by].short}のものになったらしい。` };
-    L(`【${ev.title}】${FAC[by].name}が${rogueName()}を撃破した。`, 'big');
+    const ev = { title: '巨大兵器の最期', thumb: T.unit, col: T.col, body: `${FAC[by].name}の部隊が、暴れていた${rogueName(R)}を撃破した。残骸の資源は${FAC[by].short}のものになったらしい。` };
+    L(`【${ev.title}】${FAC[by].name}が${rogueName(R)}を撃破した。`, 'big');
     await HOOKS.event(ev);
   }
   if (typeof gameEvent === 'function') gameEvent('rogueDown', { by });
@@ -3928,19 +3936,22 @@ async function rogueDown(by) {
 
 // 全勢力のターンのあと：隣の拠点へ進む（持ち主のいる拠点、とくに最大勢力の拠点を狙う。首都には入らない）
 async function roguePhase() {
-  const R = G.rogue; if (R?.st !== 1) return;
-  const T = rogueType(), here = R.area;
-  const opts = AREAS[here].links.filter(b => T.maps.includes(AREAS[b].map) && kindOf(b) !== 'capital');
+  for (const R of roguesOn()) { if (G.over) return; await rogueStep(R); } // 暴れている巨大兵器が、一体ずつ動く
+}
+async function rogueStep(R) {
+  if (R?.st !== 1) return;
+  const T = rogueType(R), here = R.area;
+  const opts = AREAS[here].links.filter(b => T.maps.includes(AREAS[b].map) && kindOf(b) !== 'capital' && !rogueAt(b)); // ほかの巨大兵器がいるエリアには入らない
   if (!opts.length || Math.random() < ROGUE.stay) return;
   const lead = rogueLeader().f, w = b => { const o = G.areas[b].owner; return !o ? 0.4 : o === lead ? 3 : 2; };
   let roll = Math.random() * opts.reduce((a, b) => a + w(b), 0), to = opts[0];
   for (const b of opts) if ((roll -= w(b)) <= 0) { to = b; break; }
-  await HOOKS.rogueVisual(here, to);
-  await rogueAttack(to);
+  await HOOKS.rogueVisual(here, to, R);
+  await rogueAttack(to, R);
 }
-async function rogueAttack(to) {
-  const R = G.rogue, from = R.area, owner = G.areas[to].owner;
-  if (!owner || !areaHasForces(to, owner)) { R.area = to; if (owner) rogueRuin(to, owner); return; }
+async function rogueAttack(to, R) {
+  const from = R.area, owner = G.areas[to].owner;
+  if (!owner || !areaHasForces(to, owner)) { R.area = to; if (owner) rogueRuin(to, owner, false, R); return; }
   let repelled = false, garFights = 0, garrisonBeaten = false;
   for (let round = 0; round < 6; round++) {
     const defSquads = squadsAt(to, owner).sort((a, b) => squadPower(b) - squadPower(a));
@@ -3948,38 +3959,39 @@ async function rogueAttack(to) {
     if (!defSquads.length && (!garrison.length || garrisonBeaten)) break;
     const defSide = defSquads.length ? buildSide(owner, defSquads[0].sid, to, true) : buildSide(owner, null, to, true);
     const playerIsDef = owner === G.player;
-    const ctx = { area: to, from, sides: [defSide, rogueSide()], attacker: 1, player: playerIsDef, rogue: true };
+    const ctx = { area: to, from, sides: [defSide, rogueSide(R)], attacker: 1, player: playerIsDef, rogue: true };
     let res = playerIsDef ? await HOOKS.playerBattle(ctx) : null;
     if (!res) res = simulateBattle(ctx);
     if (defSide.fort) { G.areas[to].fh = res.fort ?? 0; fortMend(to, BAL.fortMend.battle); }
     const sum = applyBattleResult(ctx, res);
-    rogueAfterBattle(res);
+    rogueAfterBattle(res, R);
     const rw = res.winner === 1;
-    L(`${AREAS[to].name}の戦い：${rogueName()}（攻）×${FAC[owner].short}（守）→ ${rw ? rogueName() : FAC[owner].short}の勝利`, playerIsDef ? (rw ? 'bad' : 'good') : 'info');
+    L(`${AREAS[to].name}の戦い：${rogueName(R)}（攻）×${FAC[owner].short}（守）→ ${rw ? rogueName(R) : FAC[owner].short}の勝利`, playerIsDef ? (rw ? 'bad' : 'good') : 'info');
     if (playerIsDef) await HOOKS.battleSummary(ctx, res, sum);
-    if (R.st !== 1) { await rogueDown(owner); return; }
+    if (R.st !== 1) { await rogueDown(owner, R); return; }
     if (!rw) { repelled = true; break; }
     if (!defSide.sid && ++garFights >= garWaves(to)) garrisonBeaten = true;
   }
   if (repelled || G.areas[to].owner !== owner) return;
   R.area = to;
-  rogueRuin(to, owner);
+  rogueRuin(to, owner, false, R);
 }
 // 巨大兵器のいるエリアへ部隊が攻め込む（プレイヤーもCPUも）
 async function rogueDefend(sid, to) {
-  const sq = G.squads[sid], f = sq.f, from = sq.area, mv0 = sq.mv;
+  const sq = G.squads[sid], f = sq.f, from = sq.area, mv0 = sq.mv, R = rogueIn(to);
+  if (!R) return { cancelled: true };
   sq.mv = 0;
   const atk = buildSide(f, sid, from, false), playerIsAtk = f === G.player;
-  const ctx = { area: to, from, sides: [atk, rogueSide()], attacker: 0, player: playerIsAtk, rogue: true };
+  const ctx = { area: to, from, sides: [atk, rogueSide(R)], attacker: 0, player: playerIsAtk, rogue: true };
   const res = playerIsAtk ? await HOOKS.playerBattle(ctx) : simulateBattle(ctx);
   if (!res) { if (G.squads[sid]) G.squads[sid].mv = mv0; return { cancelled: true }; }
   const sum = applyBattleResult(ctx, res);
-  rogueAfterBattle(res);
-  const won = G.rogue.st !== 1;
-  L(`${AREAS[to].name}の戦い：${FAC[f].short}（攻）×${rogueName()}（守）→ ${won ? FAC[f].short : rogueName()}の勝利`, playerIsAtk ? (won ? 'good' : 'bad') : 'info');
+  rogueAfterBattle(res, R);
+  const won = R.st !== 1;
+  L(`${AREAS[to].name}の戦い：${FAC[f].short}（攻）×${rogueName(R)}（守）→ ${won ? FAC[f].short : rogueName(R)}の勝利`, playerIsAtk ? (won ? 'good' : 'bad') : 'info');
   if (playerIsAtk) await HOOKS.battleSummary(ctx, res, sum);
   if (!won) return { battle: true, cleared: false };
-  await rogueDown(f);
+  await rogueDown(f, R);
   const sqNow = G.squads[sid];
   if (sqNow) { sqNow.area = to; if (G.areas[to].owner !== f) occupy(to, f); }
   checkOver();
@@ -14915,13 +14927,13 @@ function drawMapNav(c, vw, vh, W, H, z, C, tab) {
   UI.mini = { x: mx - 2, y: my - 2, w: mw + 4, h: mh + 4, k, mx, my };
 }
 // 暴走巨大兵器：赤く脈打つ輪と、エリアの上に立つ巨体、残りHP
-function drawRogueToken(c, x, y, r, t) {
-  const R = G.rogue, k = R.hp / rogueMaxHp(), pu = 0.5 + 0.5 * Math.sin(t * 5);
+function drawRogueToken(c, x, y, r, t, R) {
+  const k = R.hp / rogueMaxHp(R), pu = 0.5 + 0.5 * Math.sin(t * 5);
   c.save();
   c.strokeStyle = `rgba(255,80,50,${0.55 + 0.4 * pu})`; c.lineWidth = 2.6; c.beginPath(); c.arc(x, y, r + 7 + pu * 2, 0, 7); c.stroke();
   c.strokeStyle = 'rgba(255,80,50,.35)'; c.lineWidth = 6; c.beginPath(); c.arc(x, y, r + 12 + pu * 3, 0, 7); c.stroke();
   c.restore();
-  try { drawUnit(c, x + 2, y - r - 14, rogueUnit() === 'rog_gigas' ? 9 : 7, rogueUnit(), { face: -1, aim: Math.PI, time: t, team: '#ff5a3c' }); } catch (e) {}
+  try { drawUnit(c, x + 2, y - r - 14, rogueUnit(R) === 'rog_gigas' ? 9 : 7, rogueUnit(R), { face: -1, aim: Math.PI, time: t, team: '#ff5a3c' }); } catch (e) {}
   c.fillStyle = '#05070f'; c.fillRect(x - 15, y + r + 5, 30, 4.5); c.fillStyle = k > 0.5 ? '#ff7a4a' : '#ff3b30'; c.fillRect(x - 14.4, y + r + 5.6, 28.8 * k, 3.3);
 }
 function drawMapDynamic(c, w, h, t, tab, now) {
@@ -15001,7 +15013,7 @@ function drawMapDynamic(c, w, h, t, tab, now) {
     // 部隊と守備隊
     const sqs = squadsAt(a.id);
     sqs.slice(0, 3).forEach((s, i) => drawSquadToken(c, x - r - 5 - i * 10, y - r + 3, s.f, s.f === G.player && s.mv > 0 && !UI.busy));
-    if (rogueAt(a.id)) drawRogueToken(c, x, y, r, t);
+    const RG = rogueIn(a.id); if (RG) drawRogueToken(c, x, y, r, t, RG);
     if (relicAt(a.id)) drawRelicToken(c, x, y, r, t);
     // 機体数（守備隊＋艦の搭載機）
     const gar = unitsAt(a.id).length, inSq = sqs.reduce((n, q) => n + q.units.length, 0), tot = gar + inSq;
@@ -15210,7 +15222,8 @@ function renderSheet() {
   h += `</div>`;
   if (AREA_DESC[id]) h += `<p class="dim pad area-desc">${AREA_DESC[id]}</p>`;
   if (relicAt(id)) h += `<div class="rog-block relic"><span class="uthumb" data-thumb="${RELIC.unit}" data-size="64" data-col="#ffb257" style="filter:brightness(.35) saturate(0)"></span><div><b>古戦場の残骸</b><small>旧時代の機体の残骸が埋もれている。自軍の部隊（母艦）をこのエリアに入れておくと、ターンの始めに調べる。あと${G.relic.until - G.turn + 1}ターンでほかの勢力に持ち去られる。（集めた部品 ${G.relic.parts}/${RELIC.need}）</small></div></div>`;
-  if (rogueAt(id)) h += `<div class="rog-block"><span class="uthumb" data-thumb="${rogueUnit()}" data-size="64" data-col="${rogueType().col}"></span><div><b>暴走巨大兵器 ${rogueName()}</b>${hpBar(G.rogue.hp, rogueMaxHp())}<small>${rogueType().desc}首都には入らない。戦闘のあとに1割、ターンが変わるたびに2割回復する。倒さなくても統一はできる。</small></div></div>`;
+  const RG = rogueIn(id);
+  if (RG) h += `<div class="rog-block"><span class="uthumb" data-thumb="${rogueUnit(RG)}" data-size="64" data-col="${rogueType(RG).col}"></span><div><b>暴走巨大兵器 ${rogueName(RG)}</b>${hpBar(RG.hp, rogueMaxHp(RG))}<small>${rogueType(RG).desc}首都には入らない。戦闘のあとに1割、ターンが変わるたびに2割回復する。倒さなくても統一はできる。</small></div></div>`;
   const cross = A.links.filter(b => AREAS[b].map !== A.map);
   if (cross.length) h += `<p class="dim pad">${cross.map(b => `${AREAS[b].map === 'space' ? '真上の宇宙' : '真下の地上'}の<b>${AREAS[b].name}</b>（${G.areas[b]?.owner ? FAC[G.areas[b].owner].name : '中立'}）とつながっています（地上・宇宙両用の艦${G.player === 'orb' ? 'と、天柱同盟の艦' : ''}だけが通れます）。上の札を押すと、そちらの地図へ移ります。`).join('')}</p>`;
   if (mine && canProduceAt(id)) h += prodBlock(id);
@@ -15795,9 +15808,9 @@ HOOKS.phaseBanner = async f => {
   await sleep(SETTINGS.cpuAnim ? 420 : 60);
   b.hidden = true;
 };
-HOOKS.rogueVisual = async (from, to) => {
+HOOKS.rogueVisual = async (from, to, R) => {
   if (UI.screen !== 'map') return;
-  const b = $('#phase'); b.innerHTML = `巨大兵器${rogueName()}の行動`; b.style.setProperty('--fc', '#ff5a3c'); b.hidden = false;
+  const b = $('#phase'); b.innerHTML = `巨大兵器${rogueName(R)}の行動`; b.style.setProperty('--fc', '#ff5a3c'); b.hidden = false;
   if (AREAS[from].map === UI.tab) { ensureVisible(to); renderAll(); }
   await sleep(SETTINGS.cpuAnim ? 600 : 80);
   b.hidden = true;
