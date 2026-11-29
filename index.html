@@ -811,7 +811,7 @@ body:has(#layer .modal) #toasts { top: 58px; }
     </div>
     <p class="t-foot">スマホはスティックとボタン、PCは WASD と J・K・L で操作</p>
     <p class="t-secret" id="t-secret" hidden></p>
-    <span class="t-ver">v197</span>
+    <span class="t-ver">v198</span>
   </section>
 
   <section id="scr-faction" class="scr" hidden>
@@ -2350,7 +2350,7 @@ const SCENARIOS = [
   { id: 'giants', name: '巨大兵器の時代', desc: '巨大兵器が序盤から現れる。倒すか、しばらく暴れて眠りにつくと次の一体が目を覚まし、ギガス・ハロー・レギオンの順に三体すべてが現れる。' },
   { id: 'mercs', name: '傭兵団の独立', desc: '傭兵たちとゼファーが自由都市リベラで旗を揚げ、9つめの勢力「自由傭兵団」になっている。傭兵は雇えない。この戦況では自由傭兵団で遊ぶこともできる。' },
 ];
-const SCEN = { hegemonTake: 8, giantsFrom: 8, giantsChance: 0.14, giantsGap: 4, giantsStay: 12 }; // giantsStay：倒されないまま、このターン数がたつと眠りにつく
+const SCEN = { hegemonTake: 8, giantsFrom: 6, giantsChance: 0.3, giantsGap: 3, giantsStay: 12 }; // giantsStay：倒されないまま、このターン数がたつと眠りにつく
 function scenNote() {
   if (G.scen === 'hegemon') return `${FAC[G.hegemon]?.name || ''}が大きく勢力を広げている。`;
   if (G.scen === 'giants') return '各地で旧時代の巨大兵器が目を覚まそうとしている。';
