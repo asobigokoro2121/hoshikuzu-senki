@@ -811,7 +811,7 @@ body:has(#layer .modal) #toasts { top: 58px; }
     </div>
     <p class="t-foot">スマホはスティックとボタン、PCは WASD と J・K・L で操作</p>
     <p class="t-secret" id="t-secret" hidden></p>
-    <span class="t-ver">v203</span>
+    <span class="t-ver">v204</span>
   </section>
 
   <section id="scr-faction" class="scr" hidden>
@@ -895,7 +895,7 @@ const BAL = {
   expBattle: 20, expKill: 15, expPerDmg: 0.15,
   maxLv: 20,
   // パイロットの成長：レベルが上がるたびに得意な能力が伸びる。決まったレベルで操縦・感応・指揮のランクが上がる
-  pilotLvExp: 50, pilotMaxLv: 30, pilotStatMax: 60,
+  pilotLvExp: 50, pilotMaxLv: 20, pilotStatMax: 60,
   massDiscount: 0.2,         // 統合政府の量産機割引
   // 改造：資金で機体を強化する（最大5段階）。1段階ごとにHPと攻撃力が上がる
   modMax: 5, modHp: 0.06, modDmg: 0.04, modCostBase: 300, modCostRate: 0.04, // 改造費＝(基本＋機体コスト×割合)×段階。機体による差は1.5倍ほどに抑える
@@ -3804,7 +3804,8 @@ function serialize() { return JSON.stringify(G); }
 function deserialize(s) {
   G = JSON.parse(s);
   syncFactions(G.scen);
-  if (G.rogue && !G.rogues) G.rogues = [G.rogue]; delete G.rogue; // 前のセーブ：巨大兵器は1体だけの形
+  if (G.rogue && !G.rogues) G.rogues = [G.rogue]; delete G.rogue;
+  for (const p of Object.values(G.pilots || {})) if (p.lv > BAL.pilotMaxLv) p.lv = BAL.pilotMaxLv; // パイロットの最大レベルは20（前のセーブで超えていたら合わせる） // 前のセーブ：巨大兵器は1体だけの形
   for (const a of Object.values(AREAS)) if (!G.areas[a.id]) G.areas[a.id] = { owner: null, q: [] }; // 広がった地図：前のセーブにないエリアは中立
   for (const id of Object.keys(G.areas)) { if (!AREAS[id]) delete G.areas[id]; else queueOf(id); }
   for (const p of Object.values(PILOT_BASE)) if (p.f !== 'mrc' && !G.pilots[p.id]) G.pilots[p.id] = { ...p, origin: p.f, named: true, lv: 1, exp: 0, alive: true, joinT: Math.max(G.turn + 1, PILOT_JOIN[p.id] || 0) }; // 新しく増えたパイロット
@@ -15568,7 +15569,7 @@ async function openPilotInfo(pid) {
     <div class="pi-main"><h3>${p.name}</h3><p class="pi-sub">${facBadge(p.origin || p.f)}<span>${p.role === 'cap' ? '艦長' : 'パイロット'}・Lv${p.lv || 1}</span>${p.alive === false ? '<span class="tag">戦死</span>' : ''}${p.f !== p.origin && p.origin ? `<span class="tag">${p.origin === 'mrc' ? '契約' : '捕虜'}</span>` : ''}</p>
     <div class="pi-rks">${rk('指揮', p.cmd)}${rk('操縦', p.pil)}${rk('感応', p.sen)}</div>
     ${bar('射撃', p.sh)}${bar('格闘', p.me)}${bar('特殊', p.sp)}
-    ${p.alive !== false && G && p.f === G.player ? `<div class="pi-exp"><span>次のLvまで ${Math.max(0, need - (p.exp || 0))}</span><i><b style="width:${Math.min(100, (p.exp || 0) / need * 100)}%"></b></i></div>${next ? `<p class="pi-next">${next}</p>` : ''}` : ''}
+    ${p.alive !== false && G && p.f === G.player ? `${(p.lv || 1) >= BAL.pilotMaxLv ? `<div class="pi-exp"><span>Lv${BAL.pilotMaxLv}（最大）</span><i><b style="width:100%"></b></i></div>` : `<div class="pi-exp"><span>次のLvまで ${Math.max(0, need - (p.exp || 0))}</span><i><b style="width:${Math.min(100, (p.exp || 0) / need * 100)}%"></b></i></div>`}${next ? `<p class="pi-next">${next}</p>` : ''}` : ''}
     ${p.skill ? `<p class="pi-sk"><b>${SKILLS[p.skill].name}</b><span>${SKILLS[p.skill].desc}</span></p>` : ''}
     ${PILOT_BASE[pid] && p.role !== 'cap' ? `<p class="pi-sk"><b>腕前</b><span>${(() => { const b = pilotRankBonus({ id: pid }); return `${PILOT_RANK_NAME[b]}（格+${b}）。敵として出るとランク 易${1 + b}・普${2 + b}・難${3 + b}・極${Math.min(7, 4 + b)}、味方のときはランク${2 + b}${pid === WANDERER.pilot && records().awakened ? '。覚醒後と真リベルタスに乗ったときはランク8' : ''}`; })()}</span></p>` : ''}${PILOT_TRAIT[pid] ? '' : ''}${pilotLoreHtml(pid)}${(() => { const BF = records().bonds || {}, L2 = BONDS.filter(o => (o.a === pid || o.b === pid) && BF[o.key]); return L2.length ? `<p class="pi-sk"><b>相性</b><span>${L2.map(o => `「${o.name}」${PILOT_BASE[o.a === pid ? o.b : o.a].name}`).join('／')}（同じ戦闘で与えるダメージ+${Math.round((BOND_K - 1) * 100)}%）</span></p>` : ''; })()}
     <p class="pi-rec">撃墜 <b>${p.kills || 0}</b>　出撃 <b>${p.sorties || 0}</b>${ace ? `　<span class="ace-r r${ace}">${ace}</span>` : ''}</p>
@@ -16671,7 +16672,7 @@ function arenaTopHtml(key, unit) {
   if (!L2.length) return '';
   return `<div class="ar-top"><h4>記録</h4>${L2.map((e, i) => `<div class="ar-rk"><b class="${i ? '' : 'gold'}">${i + 1}位</b><span class="ar-v">${unit(e.v)}</span><span class="ar-ts">${e.ts.map(t => UNITS[t] ? `<span class="uthumb" data-thumb="${t}" data-col="${unitCol(t)}" data-size="30" title="${UNITS[t].name}"></span>` : '').join('')}</span><small>${e.d}</small></div>`).join('')}</div>`;
 }
-// 模擬戦：星の影との一騎打ち（本編でゼファー覚醒イベントに勝つと遊べる）。ゼファーのリベルタスはLv20・改造なし・パイロットLv30
+// 模擬戦：星の影との一騎打ち（本編でゼファー覚醒イベントに勝つと遊べる）。ゼファーのリベルタスはLv20・改造なし・パイロットは最大Lv
 function shadowOpen() { const R = records(); return !!(R.awakened || R.shadowMet); }
 async function runShadowTrial() {
   if (!shadowOpen()) return; // 本編で覚醒イベントを戦ってから（負けてもよい）
