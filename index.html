@@ -900,7 +900,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #1c2256 0%, var(--b
     </div>
     <p class="t-foot">スマホはスティックとボタン、PCは WASD と J・K・L で操作</p>
     <p class="t-secret" id="t-secret" hidden></p>
-    <span class="t-ver">v207</span>
+    <span class="t-ver">v208</span>
   </section>
 
   <section id="scr-faction" class="scr" hidden>
@@ -2347,6 +2347,8 @@ function newGame(player, diff, scen = null) {
     }
     for (const sq of S.squads) {
       const sid = createSquad(f.id, sq.area, sq.ship, sq.cap || null);
+      const over = sq.units.length - SHIPS[sq.ship].cap, cp = G.pilots[G.squads[sid].ship.cap]; // 最初の搭載機が艦の定員を超えるときは、艦長の指揮で乗せられるようにする
+      if (over > 0 && cp && !cp.named) cp.cmd = Math.max(cp.cmd || 0, over);
       for (const [t, pid] of sq.units) {
         const uid = createUnit(f.id, t, { sq: sid }, pid || null);
         G.squads[sid].units.push(uid);
@@ -3140,7 +3142,7 @@ function eliminate(f, by) {
   // 捕虜になっていたパイロットは元の勢力へ帰る
   for (const pid of G.fac[f].free) { const p = G.pilots[pid]; if (p && p.origin && p.origin !== f && G.fac[p.origin]?.alive) { p.f = p.origin; G.fac[p.origin].free.push(pid); if (p.origin === G.player) L(`捕虜になっていた${p.name}が戻ってきた。`, 'good'); } }
   G.fac[f].free = [];
-  for (const sq of squadsOf(f)) { for (const uid of [...sq.units]) destroyUnitSilently(uid); delete G.pilots[sq.ship.cap]; delete G.squads[sq.sid]; }
+  for (const sq of squadsOf(f)) { for (const uid of [...sq.units]) destroyUnitSilently(uid); freePilot(sq.ship.cap); delete G.squads[sq.sid]; } // 名のある艦長は消さずに残す（セーブを読み直すと新顔として復活してしまうため）
   for (const u of unitsOf(f)) destroyUnitSilently(u.uid);
   for (const a of areasOf(f)) { G.areas[a].owner = null; G.areas[a].q = []; }
   for (const pr of Object.values(G.areas)) if (pr.owner === f) pr.owner = null;
@@ -3893,8 +3895,8 @@ function serialize() { return JSON.stringify(G); }
 function deserialize(s) {
   G = JSON.parse(s);
   syncFactions(G.scen);
-  if (G.rogue && !G.rogues) G.rogues = [G.rogue]; delete G.rogue;
-  for (const p of Object.values(G.pilots || {})) if (p.lv > BAL.pilotMaxLv) p.lv = BAL.pilotMaxLv; // パイロットの最大レベルは20（前のセーブで超えていたら合わせる） // 前のセーブ：巨大兵器は1体だけの形
+  if (G.rogue && !G.rogues) G.rogues = [G.rogue]; delete G.rogue; // 前のセーブ：巨大兵器は1体だけの形
+  for (const p of Object.values(G.pilots || {})) if (p.lv > BAL.pilotMaxLv) p.lv = BAL.pilotMaxLv; // パイロットの最大レベルは20（前のセーブで超えていたら合わせる）
   for (const a of Object.values(AREAS)) if (!G.areas[a.id]) G.areas[a.id] = { owner: null, q: [] }; // 広がった地図：前のセーブにないエリアは中立
   for (const id of Object.keys(G.areas)) { if (!AREAS[id]) delete G.areas[id]; else queueOf(id); }
   for (const p of Object.values(PILOT_BASE)) if (p.f !== 'mrc' && !G.pilots[p.id]) G.pilots[p.id] = { ...p, origin: p.f, named: true, lv: 1, exp: 0, alive: true, joinT: Math.max(G.turn + 1, PILOT_JOIN[p.id] || 0) }; // 新しく増えたパイロット
