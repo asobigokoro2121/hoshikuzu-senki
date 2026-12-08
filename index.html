@@ -634,6 +634,10 @@ p.pgrow { margin: 6px 0; }
 .medal-grid, .medal-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 .medal { display: grid; grid-template-columns: 34px 1fr; grid-template-rows: auto auto auto; column-gap: 6px; align-items: center; background: rgba(255,255,255,.03); border: 1px solid var(--line, #2a3150); border-radius: 10px; padding: 6px 8px; color: #4b5270; }
 .medal svg { grid-row: 1 / span 3; }
+.medal { position: relative; }
+.medal .m-new { position: absolute; right: 4px; top: 3px; font-style: normal; font-family: var(--f-disp); font-size: 10px; letter-spacing: .08em; color: #1a1300; background: var(--gold); padding: 0 4px; }
+.medal.new { border-color: rgba(242,193,78,.7); box-shadow: inset 0 0 12px rgba(242,193,78,.15); }
+.medal.new b { padding-right: 32px; }
 .medal b { font-size: 13px; color: #8f98b8; }
 .medal small { font-size: 11px; color: #6f789a; line-height: 1.4; }
 .medal em { font-style: normal; font-size: 10px; color: #8f98b8; }
@@ -900,7 +904,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #1c2256 0%, var(--b
     </div>
     <p class="t-foot">スマホはスティックとボタン、PCは WASD と J・K・L で操作</p>
     <p class="t-secret" id="t-secret" hidden></p>
-    <span class="t-ver">v212</span>
+    <span class="t-ver">v213</span>
   </section>
 
   <section id="scr-faction" class="scr" hidden>
@@ -972,7 +976,7 @@ const BAL = {
   shootHp: { shell: 3, gren: 2, miss: 2, hom: 2, cluster: 2 }, shootPad: { miss: 6, hom: 6, cluster: 6 }, missTurnK: 1.15, missHomK: 1.15, rogueFireK: 1.3, medicRate: 0.015, orbShootHp: 3, // orbShootHp：ビームの追尾弾（光の玉）の撃ち落とされにくさ。 // medicRate：修理フィールドの回復（毎秒、最大HPに対する割合）。 shootHp：撃ち落とせる弾の耐久／shootPad：当たり判定の上乗せ／missTurnK・missHomK：ミサイルの曲がる速さ・誘導時間の倍率／rogueFireK：巨大兵器の攻撃の速さ（再使用と溜めが1.3倍速）。撃ち落とせる弾の耐久（機銃の弾1発で1、ライフルなどは2減る。ビームの照射やレールガンは一撃）
   lvDmg: 0.02, lvHp: 0.02,   // 機体のレベル1つごとの攻撃力・HPの上昇
   // 機体のレベル：戦闘で得た経験値を「進化」か「レベルアップ」に使う。レベルアップの費用は lvUpBase から少しずつ増える
-  lvUpBase: 40, lvUpGrow: 0.2, evoK: 1.15, // evoK：進化に必要な経験値の倍率
+  lvUpBase: 44, lvUpGrow: 0.2, evoK: 1.15, // evoK：進化に必要な経験値の倍率
   // パイロットの戦死：負けた戦闘で撃破されたときだけ。レベルが高いほど生き延びやすい（勝った戦闘では必ず回収される）
   pilotDeath: 0.15, pilotDeathMin: 0.04,
   scrapRate: 0.5, scrapRateAst: 0.7, partDrop: 0.5, // 解体で戻る資金（元値に対する割合）。機体も母艦も同じ
@@ -2600,7 +2604,7 @@ function evolve(uid, t) {
   return { tech: analyzeCaptured(u, [from, t]) };
 }
 // レベルアップ：進化せずに経験値で能力を上げる（HP・攻撃力が少しずつ伸びる）
-function lvUpCost(u) { return Math.round(BAL.lvUpBase * (1 + (u.lv - 1) * BAL.lvUpGrow) / 5) * 5; }
+function lvUpCost(u) { return Math.round(BAL.lvUpBase * (1 + (u.lv - 1) * BAL.lvUpGrow)); }
 function canLvUp(u) { return u.lv < BAL.maxLv && u.exp >= lvUpCost(u); }
 function levelUp(uid) {
   const u = G.units[uid]; if (!u || !canLvUp(u)) return null;
@@ -15401,7 +15405,10 @@ const MEDAL_ICON = {
 let MEDAL_STORE = null;
 function medalStore() { if (!MEDAL_STORE) { try { MEDAL_STORE = JSON.parse(load('hsk_medals') || 'null'); } catch (e) { MEDAL_STORE = null; } MEDAL_STORE = MEDAL_STORE || {}; } return MEDAL_STORE; }
 function hasMedal(id) { return !!medalStore()[id]; }
+// このプレイで条件を満たした勲章（すでに持っていたものも含む）。模擬戦と、ほかのプレイの積み重ねで決まる勲章は数えない
+const MEDAL_NOT_PLAY = new Set(['arena5', 'arena10', 'arena20', 'shadow', 'zukan50', 'zukan100', 'endings4', 'clear_all', 'clear_s3', 'clear_s_all', 'scen_all']);
 function awardMedal(id) {
+  if (G && !G.arena && (!MEDAL_NOT_PLAY.has(id) || !hasMedal(id))) { G.metMedals = G.metMedals || []; if (!G.metMedals.includes(id)) G.metMedals.push(id); }
   if (hasMedal(id)) return false;
   const M = MEDALS.find(m => m.id === id); if (!M) return false;
   medalStore()[id] = Date.now(); store('hsk_medals', JSON.stringify(medalStore()));
@@ -15559,7 +15566,7 @@ async function showEnding() {
     if (G.scen) { const RS = records().scen = records().scen || {}; RS[f] = [...new Set([...(RS[f] || []), G.scen])]; saveRecords(); awardMedal('scen1'); }
     if (SCENARIOS.every(s => Object.values(records().scen || {}).some(l => l.includes(s.id)))) awardMedal('scen_all');
     checkMedals();
-    const E = EPILOGUE[f], A = aces(5), got = (G.newMedals || []).map(id => MEDALS.find(m => m.id === id)).filter(Boolean);
+    const E = EPILOGUE[f], A = aces(5), fresh = new Set(G.newMedals || []), got = MEDALS.filter(m => (G.metMedals || []).includes(m.id) || fresh.has(m.id));
     const credits = [
       ['総司令', [PILOT_BASE[STORY_CAST[f].lead]?.name || '']],
       ['エースパイロット', A.slice(0, 3).map(p => `${p.name}（撃墜${p.kills}）`)],
@@ -15574,7 +15581,7 @@ async function showEnding() {
       <div class="end-rank r${R.rank}"><span>評価</span><b>${R.rank}</b><small>スコア ${R.score}${prev ? `（これまでの最高 ${prev.rank}・最短 ${prev.turn}ターン）` : ''}</small></div>
       <p class="end-txt">${E.win}</p></div>
       <h4>エースのその後</h4><div class="end-aces">${A.map((p, i) => `<div class="end-ace">${faceHtml(p.id, 56, 'head', '', true)}<p>${aceAfter(p, i)}</p></div>`).join('') || '<p class="dim">撃墜を記録したパイロットはいなかった。</p>'}</div>
-      ${got.length ? `<h4>獲得した勲章</h4><div class="medal-row">${got.map(m => medalHtml(m, true)).join('')}</div>` : ''}
+      ${got.length ? `<h4>このプレイで条件を満たした勲章（${got.length}）</h4><div class="medal-row">${got.map(m => medalHtml(m, true, fresh.has(m.id))).join('')}</div>` : ''}
       <div class="end-unlock">${clearCount() >= 1 ? `<p><b>クリア特典</b>：${CLEAR_REWARDS.find(r => r.f === f) ? `${FAC[f].short}の特典「<b>${CLEAR_REWARDS.find(r => r.f === f).name}</b>」（${CLEAR_REWARDS.find(r => r.f === f).desc}）が選べるようになりました（勢力選択の「クリア特典」から）。` : ''}</p>` : ''}${G.diff !== 'extreme' ? '<p><b>難易度「極」</b>が選べるようになりました。</p>' : ''}<p class="dim">まだクリアしていない勢力：${FACTIONS.filter(F => !records().clears[F.id]).map(F => F.short).join('・') || 'なし（全勢力制覇！）'}</p></div>
       <h4>戦績</h4>${statsHtml()}
       <div class="credits"><div class="cr-roll">${credits.map(([h, l]) => `<div class="cr-h">${h}</div>${l.map(x => `<div class="cr-n">${x}</div>`).join('')}`).join('')}<div class="cr-end">${emblemSvg(f, 40, FAC[f].color)}<b>星屑戦記</b><small>THANK YOU FOR PLAYING</small></div></div></div>`;
@@ -15597,9 +15604,9 @@ async function showEnding() {
   store('hsk_auto', null);
   G = null; show('title');
 }
-function medalHtml(m, got) {
+function medalHtml(m, got, isNew) {
   const at = medalStore()[m.id];
-  return `<div class="medal ${got || at ? 'got' : ''}"><svg viewBox="0 0 24 24" width="30" height="30"><path fill="currentColor" d="${MEDAL_ICON[m.icon] || MEDAL_ICON.star}" fill-rule="evenodd"/></svg><b>${m.name}</b><small>${m.desc}</small>${at ? `<em>${new Date(at).toLocaleDateString('ja-JP')}</em>` : ''}</div>`;
+  return `<div class="medal ${got || at ? 'got' : ''}${isNew ? ' new' : ''}">${isNew ? '<i class="m-new">NEW</i>' : ''}<svg viewBox="0 0 24 24" width="30" height="30"><path fill="currentColor" d="${MEDAL_ICON[m.icon] || MEDAL_ICON.star}" fill-rule="evenodd"/></svg><b>${m.name}</b><small>${m.desc}</small>${at ? `<em>${new Date(at).toLocaleDateString('ja-JP')}</em>` : ''}</div>`;
 }
 async function openMedals() {
   const n = MEDALS.filter(m => hasMedal(m.id)).length, R = records();
