@@ -900,7 +900,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #1c2256 0%, var(--b
     </div>
     <p class="t-foot">スマホはスティックとボタン、PCは WASD と J・K・L で操作</p>
     <p class="t-secret" id="t-secret" hidden></p>
-    <span class="t-ver">v211</span>
+    <span class="t-ver">v212</span>
   </section>
 
   <section id="scr-faction" class="scr" hidden>
@@ -2267,7 +2267,7 @@ m_zephyr|不詳|不明|名前も風の呼び名で、本名ではない。強い
 function pilotLoreHtml(id) {
   const d = PILOT_DESC[id], L2 = PILOT_LORE[id];
   if (!d && !L2) return '';
-  return `${typeof traitHtml === 'function' ? traitHtml(id) : ''}<p class="u-desc">${d || ''}${L2 ? `<span class="u-story">${L2.bio}</span>` : ''}</p>${L2 ? `<p class="u-spec"><span>年齢 <b>${L2.age}</b></span><span>出身 <b>${L2.from}</b></span></p>` : ''}`;
+  return `${typeof traitHtml === 'function' ? traitHtml(id) : ''}${typeof comboHtml === 'function' ? comboHtml(id) : ''}<p class="u-desc">${d || ''}${L2 ? `<span class="u-story">${L2.bio}</span>` : ''}</p>${L2 ? `<p class="u-spec"><span>年齢 <b>${L2.age}</b></span><span>出身 <b>${L2.from}</b></span></p>` : ''}`;
 }
 
 // 母艦の開発史・逸話と、改装した姿ごとの一文。艦の詳細と図鑑に出す
@@ -4658,25 +4658,25 @@ const RIVAL_ACE = {
 
 // ---------- 3) 連携攻撃（同じ側の二人がそばにいるとき） ----------
 const COMBOS = [
-  { a: 'p_kaito', b: 'p_erin', name: 'ツインストライク', line: 'エリン、合わせろ！' },
-  { a: 'p_leon', b: 'p_dorr', name: '工兵突撃陣', line: '道は掘った、突っ込め！' },
-  { a: 'p_nina', b: 'p_saki', name: 'ラッキーセブン', line: '今日のくじは大当たり！' },
-  { a: 'p_ren', b: 'p_hilda', name: '彗星と旗', line: '…道を開ける。続け。' },
-  { a: 'p_zeke', b: 'p_mira', name: 'ハウンドチェイス', line: '追い込め、猟犬の狩りだ！' },
-  { a: 'p_yuna', b: 'p_klaus', name: 'ムーンライト・テスト', line: '照射、合わせます！' },
-  { a: 'p_tess', b: 'p_rio', name: 'ダブル・プロトタイプ', line: '試作機同士、同時に行くよ！' },
-  { a: 'p_jack', b: 'p_gus', name: '岩盤砕き', line: '親方、一発でかいの頼むぜ！' },
-  { a: 'p_ivy', b: 'p_tom', name: '解体契約', line: '請負仕事、きっちり片づけるわよ！' },
-  { a: 'p_mio', b: 'p_nami', name: 'ツインストリーム', line: 'ナミ、今だけは一緒に！' },
-  { a: 'p_dante', b: 'p_coral', name: '漁火の陣', line: '網は張った、仕留めな！' },
-  { a: 'p_sion', b: 'p_lyra', name: '星詠み', line: '…見えた。ふたりで撃つ！' },
-  { a: 'p_vex', b: 'p_noir', name: '黒い牙', line: 'ははっ、合わせな、ちびすけ！' },
-  { a: 'p_mika', b: 'p_lin', name: 'ふたつの空の光', line: '地上と宇宙、両方から！' },
-  { a: 'p_otto', b: 'p_gale', name: '門と工具', line: 'ここは通さねえ！' },
-  { a: 'p_vera', b: 'p_axel', name: '嵐の赤翼', line: 'アクセル、突っ込みなさい！' },
-  { a: 'p_iris', b: 'p_dex', name: '観測射撃', line: '座標、送ります…撃って！' },
-  { a: 'p_kaito', b: 'p_ren', name: '宿命の共闘', line: '…今だけは背中を預ける。' },
-  { a: 'p_yuna', b: 'p_sion', name: '共鳴', line: 'みんなの声を、ひとつに！' },
+  { a: 'p_kaito', b: 'p_erin', name: 'ツインストライク', fx: 'cross', desc: '2機の太いビームを交差させて1機に集中。交点で爆発する', line: 'エリン、合わせろ！' },
+  { a: 'p_leon', b: 'p_dorr', name: '工兵突撃陣', fx: 'charge', desc: '2機で突っ込み、地をはう衝撃波を2本走らせる。当たった敵は足が止まる', line: '道は掘った、突っ込め！' },
+  { a: 'p_nina', b: 'p_saki', name: 'ラッキーセブン', fx: 'lucky', desc: '扇状に7発。1発ごとに威力がばらばらで、7発目は大当たり', line: '今日のくじは大当たり！' },
+  { a: 'p_ren', b: 'p_hilda', name: '彗星と旗', fx: 'banner', desc: '貫くビームを1発。まわりの味方の与えるダメージが6秒間 +20%', line: '…道を開ける。続け。' },
+  { a: 'p_zeke', b: 'p_mira', name: 'ハウンドチェイス', fx: 'chase', desc: '追尾ミサイル8発で、まわりの敵を追い回す', line: '追い込め、猟犬の狩りだ！' },
+  { a: 'p_yuna', b: 'p_klaus', name: 'ムーンライト・テスト', fx: 'moon', desc: '少し溜めてから、極太の照射ビームを1本。一直線に貫く', line: '照射、合わせます！' },
+  { a: 'p_tess', b: 'p_rio', name: 'ダブル・プロトタイプ', fx: 'proto', desc: 'ビーム3連射と砲弾3発を同時に撃ち込む', line: '試作機同士、同時に行くよ！' },
+  { a: 'p_jack', b: 'p_gus', name: '岩盤砕き', fx: 'rock', desc: '狙った場所に大爆発。広い範囲をまとめて吹き飛ばす', line: '親方、一発でかいの頼むぜ！' },
+  { a: 'p_ivy', b: 'p_tom', name: '解体契約', fx: 'demolish', desc: 'まわりの敵の装甲を砕き、6秒間 受けるダメージ +25%。続けて2連射', line: '請負仕事、きっちり片づけるわよ！' },
+  { a: 'p_mio', b: 'p_nami', name: 'ツインストリーム', fx: 'stream', desc: 'うねる2本の光の流れで、前方を広く撃つ', line: 'ナミ、今だけは一緒に！' },
+  { a: 'p_dante', b: 'p_coral', name: '漁火の陣', fx: 'net', desc: '網を投げ、まわりの敵を3.5秒足止めして小さく爆ぜる', line: '網は張った、仕留めな！' },
+  { a: 'p_sion', b: 'p_lyra', name: '星詠み', fx: 'star', desc: '敵の頭上に光の柱を6本落とす（かわせない）', line: '…見えた。ふたりで撃つ！' },
+  { a: 'p_vex', b: 'p_noir', name: '黒い牙', fx: 'fang', desc: '2機が近くの敵へ一気に飛び込み、続けざまに斬る（かわせない）', line: 'ははっ、合わせな、ちびすけ！' },
+  { a: 'p_mika', b: 'p_lin', name: 'ふたつの空の光', fx: 'sky', desc: '真上からと正面から、ビームを十字に浴びせる', line: '地上と宇宙、両方から！' },
+  { a: 'p_otto', b: 'p_gale', name: '門と工具', fx: 'gate', desc: 'まわりの味方を修理し、6秒間 受けるダメージ -40%', line: 'ここは通さねえ！' },
+  { a: 'p_vera', b: 'p_axel', name: '嵐の赤翼', fx: 'storm', desc: '全方向へ光弾をまき散らす竜巻。囲まれたときに強い', line: 'アクセル、突っ込みなさい！' },
+  { a: 'p_iris', b: 'p_dex', name: '観測射撃', fx: 'observe', desc: '敵4機を捕捉し、少しあとに正確な狙撃を1発ずつ（かわせない）', line: '座標、送ります…撃って！' },
+  { a: 'p_kaito', b: 'p_ren', name: '宿命の共闘', fx: 'fate', desc: '二人のエースが最大出力のビームを交差させ、交点で大爆発', line: '…今だけは背中を預ける。' },
+  { a: 'p_yuna', b: 'p_sion', name: '共鳴', fx: 'resonance', desc: 'まわりの味方を回復し、心の波で近くの敵すべてを打つ（かわせない）', line: 'みんなの声を、ひとつに！' },
 ];
 const COMBO_CD = 22, COMBO_RANGE = 260;
 function comboPairs(B, side) {
@@ -4694,19 +4694,132 @@ function comboFor(B) {
   return comboPairs(B, 0).find(P => (P.a === e || P.b === e) && P.near && !(B.comboCd[P.key] > 0)) || null;
 }
 function comboCdLeft(B) { const e = B.ctrl; if (!e) return -1; B.comboCd = B.comboCd || {}; const P = comboPairs(B, 0).find(P => P.a === e || P.b === e); return P ? Math.max(0, B.comboCd[P.key] || 0) : -1; }
+// 連携攻撃の中身：組ごとに違う。遅れて起きるもの（溜め・落下・狙撃）は B.comboQ に積み、戦闘の時間で進める
+function comboLater(B, t, fn) { (B.comboQ = B.comboQ || []).push({ t, fn }); }
+function comboBeam(B, e, ang, o = {}) { return shot(B, e, 0, ang, { kind: 'ray', r: o.r ?? 10, color: o.col || '#9ff3ff', beam: true, pierce: true, hit: new Set(), len: o.len ?? 90, speed: o.speed ?? 760, pow: o.pow ?? 15, attr: 'beam', cat: 'combo', range: o.range ?? 900, life: 2 }); }
+function comboHit(B, src, o, pow, attr = 'beam') { if (o.alive) hurt(B, src, o, pow, attr, 'launcher'); } // 連携の「かわせない」一撃
 function fireCombo(B, P) {
   B.comboCd = B.comboCd || {};
-  const { C, a, b } = P, foes = B.ents.filter(o => o.alive && o.side !== a.side && o.kind !== 'deco');
+  const { C, a, b } = P, side = a.side, foes = B.ents.filter(o => o.alive && o.side !== side && o.kind !== 'deco');
   if (!foes.length) return false;
   const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-  const tgt = (a.tgt && a.tgt.alive ? a.tgt : null) || foes.sort((p, q) => Math.hypot(p.x - mx, p.y - my) - Math.hypot(q.x - mx, q.y - my))[0];
+  const tgt = (a.tgt && a.tgt.alive ? a.tgt : null) || foes.slice().sort((p, q) => Math.hypot(p.x - mx, p.y - my) - Math.hypot(q.x - mx, q.y - my))[0];
+  const near = (x, y, R) => foes.filter(o => Math.hypot(o.x - x, o.y - y) < R);
+  const allies = R => B.ents.filter(o => o.alive && o.side === side && o.kind === 'mech' && Math.hypot(o.x - mx, o.y - my) < R);
+  const aimAt = (e, t) => { const ang = Math.atan2(t.y - e.y, t.x - e.x); e.aim = ang; e.face = Math.cos(ang) >= 0 ? 1 : -1; return ang; };
+  const txt = (x, y, text, col) => B.texts.push({ x, y, text, col, t: 0, life: 1.1 });
+  let col = '#ffe27a';
   B.comboCd[P.key] = COMBO_CD;
-  for (const [e, k] of [[a, 0], [b, 1]]) {
-    const ang = Math.atan2(tgt.y - e.y, tgt.x - e.x); e.aim = ang; e.face = Math.cos(ang) >= 0 ? 1 : -1;
-    for (let i = -1; i <= 1; i++) shot(B, e, 0, ang + i * 0.06, { kind: 'ray', r: 9 + (i === 0 ? 5 : 0), color: k ? '#ffe27a' : '#9ff3ff', beam: true, pierce: true, hit: new Set(), len: 90, speed: 760, pow: 15, attr: 'beam', cat: 'combo', range: 900, life: 2 });
+  switch (C.fx) {
+    case 'cross': case 'fate': { // 交差ビーム → 交点で爆発
+      const big = C.fx === 'fate';
+      for (const [e, c2] of [[a, '#9ff3ff'], [b, big ? '#ff9a6a' : '#ffe27a']]) comboBeam(B, e, aimAt(e, tgt), { r: big ? 16 : 13, pow: big ? 30 : 24, col: c2, len: 120 });
+      comboLater(B, 0.3, () => { if (!tgt.alive && !big) return; B.fx.push({ kind: 'clash', x: tgt.x, y: tgt.y, t: 0, life: 0.4 }); explode(B, tgt.x, tgt.y, big ? 90 : 50, big ? 26 : 16, a, side, 0); B.shake = Math.max(B.shake || 0, big ? 10 : 6); });
+      if (big) col = '#ff9a6a';
+      break;
+    }
+    case 'charge': { // 突撃と衝撃波
+      for (const e of [a, b]) { const ang = aimAt(e, tgt); moveEnt(B, e, Math.cos(ang) * 140, Math.sin(ang) * 140, 0.25);
+        const p = shot(B, e, 0, ang, { kind: 'ray', r: 20, color: '#ffb26a', beam: false, pierce: true, hit: new Set(), len: 36, speed: 520, pow: 20, attr: 'solid', cat: 'combo', range: 560, life: 2 }); p.snare = 0.55; p.sdur = 1.5; }
+      col = '#ffb26a'; break;
+    }
+    case 'lucky': { // 7発、威力はくじ引き
+      const ang = Math.atan2(tgt.y - my, tgt.x - mx);
+      for (let i = 0; i < 7; i++) { const e = i % 2 ? b : a, last = i === 6, pw = last ? 26 : Math.round(rand(4, 20));
+        comboLater(B, i * 0.08, () => { if (!e.alive) return; e.aim = ang; comboBeam(B, e, ang + (i - 3) * 0.12, { r: last ? 12 : 6, pow: pw, col: last ? '#ffe27a' : ['#ff9ad0', '#9ff3ff', '#b6ff9a'][i % 3], len: last ? 70 : 40, speed: 820 }); if (last) txt(e.x, e.y - 50, '大当たり！', '#ffe27a'); }); }
+      col = '#ff9ad0'; break;
+    }
+    case 'banner': { // 貫くビーム＋味方の士気
+      comboBeam(B, a, aimAt(a, tgt), { r: 12, pow: 22, col: '#9ff3ff', len: 110 });
+      for (const o of allies(320)) { o.comboBuffT = 6; B.fx.push({ kind: 'ring', x: o.x, y: o.y, r: 30, t: 0, life: 0.6, col: '#ffe27a' }); }
+      txt(b.x, b.y - 50, '士気高揚 与ダメージ+20%', '#ffe27a'); B.fx.push({ kind: 'ring', x: b.x, y: b.y, r: 320, t: 0, life: 0.8, col: '#ffe27a' });
+      break;
+    }
+    case 'chase': { // 追尾ミサイルの群れ
+      const ts = near(mx, my, 900).sort((p, q) => Math.hypot(p.x - mx, p.y - my) - Math.hypot(q.x - mx, q.y - my)).slice(0, 4); if (!ts.length) ts.push(tgt);
+      for (let i = 0; i < 8; i++) { const e = i % 2 ? b : a, t = ts[i % ts.length];
+        shot(B, e, 0, aimAt(e, t) + (i % 4 - 1.5) * 0.5, { r: 4, kind: 'miss', color: '#ff8a5a', shootable: false, blast: 28, pow: 13, attr: 'solid', cat: 'combo', turnR: 4, homT: 3, delay: 0.1 + i * 0.04, tgt: t, life: 4 }); }
+      col = '#ff8a5a'; break;
+    }
+    case 'moon': { // 溜めて極太の照射
+      const ang = Math.atan2(tgt.y - my, tgt.x - mx);
+      B.fx.push({ kind: 'ring', x: mx, y: my, r: 70, t: 0, life: 0.4, col: '#d8f0ff' });
+      comboLater(B, 0.35, () => { const e = a.alive ? a : b; if (!e.alive) return; e.aim = ang; comboBeam(B, e, ang, { r: 30, pow: 50, col: '#d8f0ff', len: 240, speed: 900, range: 1200 }); B.shake = Math.max(B.shake || 0, 7); });
+      col = '#d8f0ff'; break;
+    }
+    case 'proto': { // ビーム3連と砲弾3発
+      const aa = aimAt(a, tgt), ab = aimAt(b, tgt);
+      for (let i = 0; i < 3; i++) comboLater(B, i * 0.1, () => { if (a.alive) comboBeam(B, a, aa + rand(-0.05, 0.05), { r: 8, pow: 14, col: '#9ff3ff', len: 60 }); });
+      for (let i = -1; i <= 1; i++) shot(B, b, 0, ab + i * 0.12, { r: 6, kind: 'shell', color: '#ffb26a', shootable: false, blast: 40, pow: 24, attr: 'solid', cat: 'combo', range: 900 });
+      break;
+    }
+    case 'rock': { // 指定地点の大爆発
+      B.fx.push({ kind: 'ring', x: tgt.x, y: tgt.y, r: 120, t: 0, life: 0.45, col: '#ffb26a' }); txt(tgt.x, tgt.y - 30, '着弾まで…', '#ffb26a');
+      comboLater(B, 0.4, () => { const x = tgt.alive ? tgt.x : mx, y = tgt.alive ? tgt.y : my; explode(B, x, y, 110, 30, a, side, 0); fxBoom(B, x, y, 70, true); B.shake = Math.max(B.shake || 0, 12); });
+      col = '#ffb26a'; break;
+    }
+    case 'demolish': { // 装甲破砕＋2連射
+      for (const o of near(tgt.x, tgt.y, 160)) { o.breakT = 6; txt(o.x, o.y - 30, '装甲破砕 被ダメ+25%', '#ff9a8a'); B.fx.push({ kind: 'clash', x: o.x, y: o.y, t: 0, life: 0.35 }); }
+      for (const e of [a, b]) comboBeam(B, e, aimAt(e, tgt), { r: 9, pow: 18, col: '#ffd27a', len: 70 });
+      col = '#ff9a8a'; break;
+    }
+    case 'stream': { // うねる2本の流れ
+      const base = Math.atan2(tgt.y - my, tgt.x - mx);
+      for (let i = 0; i < 10; i++) for (const [e, sg, c2] of [[a, 1, '#7fe8ff'], [b, -1, '#c9a6ff']]) comboLater(B, i * 0.05, () => { if (!e.alive) return; e.aim = base; comboBeam(B, e, base + sg * Math.sin(i * 0.9) * 0.28, { r: 6, pow: 4.5, col: c2, len: 34, speed: 700, range: 760 }); });
+      col = '#7fe8ff'; break;
+    }
+    case 'net': { // 網で足止め
+      const x = tgt.x, y = tgt.y;
+      B.fx.push({ kind: 'ring', x, y, r: 160, t: 0, life: 0.7, col: '#ffd27a' });
+      for (const o of near(x, y, 160)) { if (o.kind === 'mech') { o.slowT = Math.max(o.slowT || 0, 3.5); o.slowK = 0.6; } txt(o.x, o.y - 24, '足止め', '#9fffe0'); }
+      comboLater(B, 0.25, () => explode(B, x, y, 160, 12, a, side, 0));
+      col = '#ffd27a'; break;
+    }
+    case 'star': { // 光の柱
+      for (let i = 0; i < 6; i++) comboLater(B, 0.12 + i * 0.14, () => { const live = foes.filter(o => o.alive); if (!live.length) return; const t = live[i % live.length], x = t.x + rand(-12, 12), y = t.y + rand(-12, 12);
+        B.fx.push({ kind: 'pillar', x, y, t: 0, life: 0.5, col: '#e6d8ff' }); for (const o of near(x, y, 46)) comboHit(B, b, o, 9); });
+      col = '#e6d8ff'; break;
+    }
+    case 'fang': { // 飛び込んで斬る
+      const ts = near(mx, my, 700).sort((p, q) => Math.hypot(p.x - mx, p.y - my) - Math.hypot(q.x - mx, q.y - my));
+      [a, b].forEach((e, k) => { const t = ts[k % Math.max(1, ts.length)] || tgt; const ang = aimAt(e, t), d = Math.max(0, Math.hypot(t.x - e.x, t.y - e.y) - (t.r || 14) - 22);
+        moveEnt(B, e, Math.cos(ang) * d / 0.18, Math.sin(ang) * d / 0.18, 0.18); B.fx.push({ kind: 'ghost', x: e.x, y: e.y, ent: e, t: 0, life: 0.25 });
+        for (let h = 0; h < 2; h++) comboLater(B, 0.2 + h * 0.14, () => { if (!t.alive) return; comboHit(B, e, t, 15, 'melee'); B.fx.push({ kind: 'slash', x: t.x, y: t.y, st: 'beam', col: '#ff6a8a', heavy: true, t: 0, life: 0.25 }); }); });
+      col = '#ff6a8a'; break;
+    }
+    case 'sky': { // 真上と正面から
+      for (let i = 0; i < 3; i++) comboLater(B, 0.1 + i * 0.1, () => { if (!tgt.alive) return; const x = tgt.x + (i - 1) * 18, y = tgt.y; B.fx.push({ kind: 'pillar', x, y, t: 0, life: 0.4, col: '#9ff3ff' }); for (const o of near(x, y, 40)) comboHit(B, a, o, 12); });
+      const ab = aimAt(b, tgt); for (let i = -1; i <= 1; i++) comboBeam(B, b, ab + i * 0.05, { r: 9, pow: 15, col: '#ffe27a', len: 90 });
+      break;
+    }
+    case 'gate': { // 守りの門と修理
+      for (const o of allies(300)) { o.guardT = 6; const h = o.maxHp * 0.08; o.hp = Math.min(o.maxHp, o.hp + h); B.fx.push({ kind: 'shield', x: o.x, y: o.y, r: o.r + 12, t: 0, life: 0.9 }); B.texts.push({ x: o.x, y: o.y - 30, text: '+' + Math.round(h * HPX), col: '#8fffb0', t: 0, life: 0.9 }); }
+      txt(mx, my - 54, '鉄壁の門 被ダメ-40%', '#9ff3ff');
+      for (let i = -1; i <= 1; i += 2) shot(B, b, 0, aimAt(b, tgt) + i * 0.1, { r: 6, kind: 'shell', color: '#ffb26a', shootable: false, blast: 34, pow: 16, attr: 'solid', cat: 'combo', range: 900 });
+      col = '#9ff3ff'; break;
+    }
+    case 'storm': { // 全方向の竜巻
+      for (let i = 0; i < 18; i++) comboLater(B, i * 0.035, () => { const e = i % 2 ? b : a; if (!e.alive) return; const ang = i * 0.7 + (B.t || 0); comboBeam(B, e, ang, { r: 6, pow: 8, col: i % 2 ? '#ffb26a' : '#ff6a5a', len: 30, speed: 620, range: 520 }); });
+      B.fx.push({ kind: 'ring', x: mx, y: my, r: 200, t: 0, life: 0.8, col: '#ff8a5a' }); col = '#ff8a5a'; break;
+    }
+    case 'observe': { // 捕捉して狙撃
+      const ts = foes.slice().sort((p, q) => p.hp - q.hp).slice(0, 4);
+      ts.forEach((t, k) => { txt(t.x, t.y - 34, '捕捉', '#9fffe0'); B.fx.push({ kind: 'ring', x: t.x, y: t.y, r: 26, t: 0, life: 0.5, col: '#9fffe0' });
+        comboLater(B, 0.5 + k * 0.12, () => { if (!t.alive || !b.alive) return; aimAt(b, t); B.fx.push({ kind: 'cline', x: b.x, y: b.y - 6, x2: t.x, y2: t.y, t: 0, life: 0.25, col: '#9fffe0' }); comboHit(B, b, t, 17); }); });
+      col = '#9fffe0'; break;
+    }
+    case 'resonance': { // 回復と心の波
+      for (const o of allies(340)) { const h = o.maxHp * 0.12; o.hp = Math.min(o.maxHp, o.hp + h); B.texts.push({ x: o.x, y: o.y - 30, text: '+' + Math.round(h * HPX), col: '#8fffb0', t: 0, life: 0.9 }); }
+      for (let k = 0; k < 3; k++) comboLater(B, k * 0.15, () => B.fx.push({ kind: 'ring', x: mx, y: my, r: 340, t: 0, life: 0.9, col: '#d8a6ff' }));
+      comboLater(B, 0.3, () => { for (const o of near(mx, my, 340)) comboHit(B, a, o, 12); });
+      col = '#d8a6ff'; break;
+    }
+    default: { // 型が決まっていない組（念のため）
+      for (const [e, k] of [[a, 0], [b, 1]]) { const ang = aimAt(e, tgt); for (let i = -1; i <= 1; i++) comboBeam(B, e, ang + i * 0.06, { r: 9 + (i === 0 ? 5 : 0), col: k ? '#ffe27a' : '#9ff3ff' }); }
+    }
   }
-  B.fx.push({ kind: 'ring', x: mx, y: my, r: 40, t: 0, life: 0.5, col: '#ffe27a' });
-  B.texts.push({ x: mx, y: my - 40, text: C.name, col: '#ffe27a', t: 0, life: 1.6, big: true });
+  B.fx.push({ kind: 'ring', x: mx, y: my, r: 40, t: 0, life: 0.5, col });
+  B.texts.push({ x: mx, y: my - 40, text: C.name, col, t: 0, life: 1.6, big: true });
   B.shake = Math.max(B.shake || 0, 6);
   const it = { e: a, kind: 'special', name: `${a.pilot.name}＆${b.pilot.name}`, line: `${C.line}　――${C.name}！`, side: a.side, col: a.col, t: 0, life: 1.8, slow: 0.36 };
   if (B.cut) B.cutQ.unshift(it); else startCut(B, it);
@@ -4714,9 +4827,15 @@ function fireCombo(B, P) {
   if (a.side === 0 && B.ctx.player && G) { G.comboN = (G.comboN || 0) + 1; if (typeof lifeAdd === 'function') lifeAdd({ combos: 1 }); if (G.comboN >= 10 && typeof awardMedal === 'function') awardMedal('combo10'); }
   return true;
 }
+// パイロットの詳細に出す：その人が組める連携攻撃
+function comboHtml(pid) {
+  const cs = COMBOS.filter(C => C.a === pid || C.b === pid); if (!cs.length) return '';
+  return cs.map(C => { const o = C.a === pid ? C.b : C.a; return `<p class="pi-sk"><b>連携攻撃「${C.name}」</b><span>相手：${PILOT_BASE[o]?.name || '？'}<br>${C.desc}</span></p>`; }).join('');
+}
 // 毎フレーム：クールダウンと、AI（敵・自動・操作していない組）の連携
 function comboTick(B, dt) {
   B.comboCd = B.comboCd || {}; for (const k in B.comboCd) B.comboCd[k] -= dt;
+  if (B.comboQ?.length) { const due = []; B.comboQ = B.comboQ.filter(q => ((q.t -= dt) > 0) || (due.push(q), false)); for (const q of due) q.fn(); }
   B.comboScan = (B.comboScan || 0) - dt; if (B.comboScan > 0) return; B.comboScan = 0.6;
   for (const side of [0, 1]) for (const P of comboPairs(B, side)) {
     if (!P.near || B.comboCd[P.key] > 0) continue;
@@ -11280,6 +11399,14 @@ function drawFx(c, B, layer) {
         c.strokeStyle = hexA(f.col, 0.85 * (1 - k)); c.lineWidth = 1.6 * (1 - k) + 0.3; c.beginPath(); c.ellipse(4 + 14 * k, 0, 3 + 3 * k, 9 + 9 * k, 0, 0, 7); c.stroke(); glowDot(c, 2, 0, 12 * (1 - k), f.col, 0.8 * (1 - k));
         c.restore(); break;
       }
+      case 'pillar': { // 連携：頭上から落ちる光の柱
+        c.save(); c.globalCompositeOperation = 'lighter'; const a = 1 - k, w = 16 * (1 - k * 0.6);
+        const g = c.createLinearGradient(0, f.y - 420, 0, f.y); g.addColorStop(0, hexA(f.col, 0)); g.addColorStop(0.7, hexA(f.col, 0.5 * a)); g.addColorStop(1, `rgba(255,255,255,${0.9 * a})`);
+        c.fillStyle = g; c.fillRect(f.x - w / 2, f.y - 420, w, 420); glowDot(c, f.x, f.y, 30 * a + 6, f.col, a); c.restore(); break;
+      }
+      case 'cline': { // 連携：狙撃の線
+        c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round'; fxLine(c, f.x, f.y, f.x2, f.y2, 4 * (1 - k) + 0.5, hexA(f.col, 0.9 * (1 - k))); fxLine(c, f.x, f.y, f.x2, f.y2, 1.2, `rgba(255,255,255,${1 - k})`); c.restore(); break;
+      }
       case 'ring': {
         c.save(); c.globalCompositeOperation = 'lighter';
         const R = f.r * (0.2 + 0.8 * (1 - (1 - k) * (1 - k)));
@@ -12390,6 +12517,7 @@ function shieldBlocks(o, fx, fy) { return !!o.shieldOn && Math.abs(angDiff(o.aim
 // 照準・突進・薙ぎ払いの進行と、足止めの効果
 function actionTick(B, e, dt) {
   if (e.slowT > 0) e.slowT -= dt;
+  if (e.comboBuffT > 0) e.comboBuffT -= dt; if (e.breakT > 0) e.breakT -= dt; if (e.guardT > 0) e.guardT -= dt; // 連携攻撃の効果
   if (e.tfCd > 0) e.tfCd -= dt; if (e.tfT > 0) e.tfT -= dt;
   if (e.sideT > 0) { e.sideT -= dt; moveEnt(B, e, e.sideV[0], e.sideV[1], dt); if (Math.random() < dt * 30) B.fx.push({ kind: 'ghost', x: e.x, y: e.y, ent: e, t: 0, life: 0.18 }); }
   if (e.laser) { e.laser.t -= dt; if (e.laser.t <= 0) e.laser = null; }
@@ -12687,6 +12815,9 @@ function hurt(B, src, tgt, pow, attr, wcat) {
   if (src.f === 'lun' && attr === 'beam') d *= BAL.lunBeam;
   if (src.kind === 'mech') d *= facCombat(src.f, B.terrain); // 勢力の地形特性
   if (src.od) d *= 1.2; // オーバードライブ
+  if (src.comboBuffT > 0 && wcat !== 'self') d *= 1.2; // 連携：士気高揚
+  if (tgt.breakT > 0 && wcat !== 'self') d *= 1.25; // 連携：装甲破砕
+  if (tgt.guardT > 0 && wcat !== 'self') d *= 0.6; // 連携：鉄壁の門
   if (src.kind === 'mech' && wcat !== 'self' && B.ents.some(o => o.alive && o.side === src.side && o.kind === 'mech' && o.T.ab === 'command' && Math.hypot(o.x - src.x, o.y - src.y) < 220)) d *= 1.1; // 指揮管制
   if (sk === 'sniper' && (wcat === 'rifle' || wcat === 'charge')) d *= 1.15;
   if (sk === 'brawler' && (wcat === 'melee' || wcat === 'dash')) d *= 1.2;
@@ -14937,7 +15068,7 @@ async function openEncyclopedia(tab = 'unit') {
       h += '<p class="dim small">戦った機体は「遭遇」、自軍に加えた機体は「入手」（金の枠）として記録されます。記録はゲームをまたいで残ります。</p>';
       for (const F of facs) h += `<h4>${facBadge(F.id)} ${F.name}</h4><div class="enc-grid">${zkSort(units.filter(T => T.f === F.id)).map(uCell).join('')}</div>`;
       h += `<h4>可変機</h4><p>種別が「可変」の機体は、戦闘中に「変形」ボタン（3番目）で別の形態に変形できます。戦闘機・航行・戦車の形態に変わると、使う武器がまるごと入れ替わり、速さも変わります。弾数は形態ごとに別々に数えます。もう一度押すと人型に戻ります（変形の直後は少しのあいだ撃てません）。機体の詳細で、変形後の武器を確かめられます。</p>`;
-      h += `<h4>固有特技・連携攻撃</h4><p>名有りパイロットには、1人ずつ違う「固有特技」があります（覚醒・回避・指揮など。パイロットの詳細で確認できます）。決まった二人が同じ戦場で近くにいると「連携攻撃」のボタン（キーボードはX）が光り、2機で強力な攻撃を放てます（使うと22秒待ち）。敵や自動で戦う味方も使ってきます。</p>
+      h += `<h4>固有特技・連携攻撃</h4><p>名有りパイロットには、1人ずつ違う「固有特技」があります（覚醒・回避・指揮など。パイロットの詳細で確認できます）。決まった二人が同じ戦場で近くにいると「連携攻撃」のボタン（キーボードはX）が光り、2機で強力な攻撃を放てます（使うと22秒待ち）。技は組ごとに違い、一点集中の大技、広い範囲の爆発、足止め、味方の強化や回復などがあります。どの組が何をするかは、パイロットの詳細で確かめられます。敵や自動で戦う味方も使ってきます。</p>
     <h4>因縁とライバル</h4><p>因縁のある二人が敵味方に分かれて出会うと、戦闘の前に会話が入ります。各勢力の看板エースは、敵として出てくると名乗りを上げ、少し手強くなります。捕虜にすると、仲間に迎える場面があります。</p>
     <h4>傭兵</h4><div class="enc-grid">${zkSort(units.filter(T => !T.f)).map(uCell).join('')}</div>`;
       const GB = giantsBeaten();
