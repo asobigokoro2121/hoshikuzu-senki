@@ -900,7 +900,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #1c2256 0%, var(--b
     </div>
     <p class="t-foot">スマホはスティックとボタン、PCは WASD と J・K・L で操作</p>
     <p class="t-secret" id="t-secret" hidden></p>
-    <span class="t-ver">v210</span>
+    <span class="t-ver">v211</span>
   </section>
 
   <section id="scr-faction" class="scr" hidden>
@@ -2972,7 +2972,8 @@ function captureUnit(uid, toF, dest) {
 // 名のあるパイロットは捕まらずに脱出することがある：機体だけが奪われ、パイロットは元の勢力の待機へ戻る
 function fleePilot(uid, toF) {
   const u = G.units[uid], p = u && G.pilots[u.pil];
-  if (!p || !p.named || Math.random() < BAL.pilotCapture) return null;
+  if (!p || !p.named) return null;
+  if (Math.random() < BAL.pilotCapture && !(isAceClass(p.id) && toF !== G.player)) return null; // エース級はCPUの勢力には捕まらない
   const old = u.pil; u.pil = genericPilot(toF); freePilot(old);
   return p.name;
 }
@@ -3060,7 +3061,7 @@ function applyBattleResult(ctx, res) {
     sum.capPilots = [];
     const takePilot = (pid, role) => {
       const p = G.pilots[pid]; if (!p || p.alive === false) return;
-      if (p.named && Math.random() >= BAL.pilotCapture) { // 捕まらずに脱出した
+      if (p.named && (Math.random() >= BAL.pilotCapture || (isAceClass(pid) && winSide.f !== G.player))) { // 捕まらずに脱出した（エース級はCPUの勢力には捕まらない）
         if (role === '艦長') freePilot(pid);
         (sum.fled = sum.fled || []).push(p.name); return;
       }
@@ -3675,7 +3676,7 @@ async function randomEvent() {
     }
     if (!ev) { for (const pr of A.q) pr.left += 2; ev = { title: '破壊工作', body: `${AREAS[aid].name}の工場が破壊工作を受け、生産が2ターン遅れた。` }; }
   } else if (kind === 'defector') { // 敵のパイロットが寝返りを申し出る
-    const cand = FACTIONS.filter(x => x.id !== f && G.fac[x.id].alive).flatMap(x => G.fac[x.id].free.map(pid => [x.id, pid])).filter(([, pid]) => G.pilots[pid]?.named && G.pilots[pid].role !== 'cap' && G.pilots[pid].alive);
+    const cand = FACTIONS.filter(x => x.id !== f && G.fac[x.id].alive).flatMap(x => G.fac[x.id].free.map(pid => [x.id, pid])).filter(([, pid]) => G.pilots[pid]?.named && G.pilots[pid].role !== 'cap' && G.pilots[pid].alive && !isAceClass(pid)); // エース級は亡命しない
     if (!cand.length) return;
     const [xf, pid] = pick(cand), p = G.pilots[pid];
     const c = await HOOKS.choice({ title: '亡命の申し出', face: pid, body: `${FAC[xf].name}のパイロット「${p.name}」が、こちらへの亡命を申し出てきた。受け入れれば待機パイロットに加わる。`, options: ['受け入れる', '断る'] });
@@ -4310,6 +4311,9 @@ const STORY_CAST = {
   jup: { lead: 'p_magnus', ace: 'p_vera', sub: 'p_axel' },
   mrc: { lead: 'm_boros', ace: 'm_zephyr', sub: 'm_saya' },
 };
+// エース級（各勢力の指導者・エース・副官）：寝返らない。CPUの勢力に捕まっても、敵には加わらずに脱出する
+const ACE_CLASS = new Set(Object.values(STORY_CAST).flatMap(C => [C.lead, C.ace, C.sub]));
+const isAceClass = pid => ACE_CLASS.has(pid);
 const STORY = {
   // 第二章：6ターン目
   ch2: {
