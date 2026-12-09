@@ -904,7 +904,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #1c2256 0%, var(--b
     </div>
     <p class="t-foot">スマホはスティックとボタン、PCは WASD と J・K・L で操作</p>
     <p class="t-secret" id="t-secret" hidden></p>
-    <span class="t-ver">v213</span>
+    <span class="t-ver">v214</span>
   </section>
 
   <section id="scr-faction" class="scr" hidden>
@@ -5759,7 +5759,7 @@ const MUSIC = {
 // 座標：1機の高さは約84ユニット。原点は腹部、足裏は y=+41。+x が機体の向き（右）。
 // 塗り：セル調。右下に影の縁、左上に明るい縁、外側に濃い主線。光源は左上。
 // 体（キャッシュ）→ 武器を持つ腕（照準に合わせて回転）→ 右肩の装甲、の3層で描く。
-const ART = { style: 'rugged', chamfer: 0.85, mute: 0.14, K: 2, cache: new Map(), max: 70, lwm: 1, gm: 1, ao: 1, gloss: 0.36, v2: true, v3: true, cel: 1.8, glint: 1, micro: true }; // glint つやの一閃 / micro 小さな部品と溝 // lwm 線の太さ倍率 / gm 光のにじみ倍率
+const ART = { style: 'rugged', chamfer: 0.85, mute: 0.14, K: 2, cache: new Map(), max: 70, lwm: 1, gm: 1, ao: 1, gloss: 0.36, v2: true, v3: true, cel: 1.8, glint: 1, micro: true, bloom: true }; // glint つやの一閃 / micro 小さな部品と溝 // lwm 線の太さ倍率 / gm 光のにじみ倍率
 const OL = '#0b0d1a';
 function rgb3(h) { const n = parseInt(h.slice(1, 7), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
 function mixc(a, b, t) { const A = rgb3(a), B = rgb3(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
@@ -6453,6 +6453,27 @@ function lightSprite(cv) {
   g.addColorStop(0, 'rgba(255,250,235,.14)'); g.addColorStop(0.45, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(18,10,52,.2)');
   c.fillStyle = g; c.fillRect(0, 0, W, H); c.restore();
 }
+// 発光部のにじみ：センサーや光る線（明るく色の濃い所）のまわりに光をにじませる
+function bloomSprite(cv, sc) {
+  const W = cv.width, H = cv.height; if (!W || !H) return;
+  const c = cv.getContext('2d'), src = c.getImageData(0, 0, W, H).data;
+  const m = document.createElement('canvas'); m.width = W; m.height = H; const mc = m.getContext('2d'), img = mc.createImageData(W, H), d = img.data;
+  let n = 0;
+  for (let i = 0; i < src.length; i += 4) {
+    if (src[i + 3] < 200) continue;
+    const r = src[i], g = src[i + 1], b = src[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (mx < 205 || (mx - mn) / mx < 0.42) continue; // 明るく、色の濃い所だけ
+    const hue = mx === r ? ((g - b) / (mx - mn) + 6) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4;
+    if (hue < 2.6 || hue > 4.6) continue; // 光り物（青緑〜青）だけ。黄色や橙の塗装の帯は光らせない
+    d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255; n++;
+  }
+  if (n < 4) return;
+  mc.putImageData(img, 0, 0);
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'lighter';
+  c.filter = `blur(${Math.max(1, 1.6 * sc)}px)`; c.globalAlpha = 0.55; c.drawImage(m, 0, 0);
+  c.filter = `blur(${Math.max(1, 0.6 * sc)}px)`; c.globalAlpha = 0.45; c.drawImage(m, 0, 0);
+  c.restore();
+}
 // 最上位機の気：機体の外側にうっすら光をまとう
 function auraSprite(cv, sc, col) {
   const sil = silOf(cv, col), c = cv.getContext('2d');
@@ -6472,6 +6493,7 @@ function cached(key, box, sc, draw, outline = 0, fx = null) {
   if (fx?.light && ART.v3) lightSprite(cv);
   if (outline) outlineSprite(cv, Math.max(1, Math.round(outline * sc * (ART.style === 'gloss' ? 0.62 : 1))), ART.style === 'gloss' ? '#0a0d22' : undefined);
   for (const f of POST.splice(0)) { try { f(); } catch (e) { console.error('glow failed', key, e); } }
+  if (fx?.light && ART.bloom) try { bloomSprite(cv, sc); } catch (e) {}
   ART.K = K0;
   if (fx?.aura) auraSprite(cv, sc, fx.aura);
   s = { cv, box, sc, ret };
@@ -11055,10 +11077,49 @@ function makeBattleBg(B) {
   try { warDetail(c, W, H, mulberry(seed + 99), terrain, v); } catch (e) { console.error(e); }
   if (terrain !== 'sea' && !(terrain === 'space' && v !== 'moon')) try { gritGrade(c, W, H, N); } catch (e) {}
   try { obstacleLayer(c, B, terrain, v, rnd, W, H); } catch (e) { console.error(e); for (const ob of B.obstacles) drawObstacleArt(c, ob, terrain, v, rnd); }
+  try { bgLight(c, W, H, terrain, v); } catch (e) { console.error(e); }
   const vg = c.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.75); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,8,.4)');
   c.fillStyle = vg; c.fillRect(0, 0, W, H);
   B.bgVariant = v;
   return cv;
+}
+// 光の焼き込み：日差しの向き（左上）と、地形ごとの空気の色
+const BG_LIGHT = { plain: ['rgba(255,236,190,.16)', 'rgba(20,40,60,.22)', 'rgba(255,214,150,.05)'], mountain: ['rgba(255,226,186,.15)', 'rgba(20,24,44,.26)', 'rgba(170,190,220,.05)'],
+  desert: ['rgba(255,220,150,.2)', 'rgba(70,30,10,.2)', 'rgba(255,180,90,.07)'], sea: ['rgba(220,250,255,.14)', 'rgba(0,20,50,.24)', 'rgba(90,200,255,.05)'], space: ['rgba(170,200,255,.1)', 'rgba(0,0,20,.25)', 'rgba(120,90,255,.04)'] };
+function bgLight(c, W, H, terrain, v) {
+  const L = BG_LIGHT[terrain] || BG_LIGHT.plain;
+  c.save();
+  c.globalCompositeOperation = 'soft-light';
+  const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, L[0]); g.addColorStop(0.5, 'rgba(128,128,128,0)'); g.addColorStop(1, L[1]);
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  c.globalCompositeOperation = 'lighter';
+  const r = c.createRadialGradient(W * 0.15, H * 0.1, 0, W * 0.15, H * 0.1, Math.max(W, H) * 0.7); r.addColorStop(0, L[2]); r.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = r; c.fillRect(0, 0, W, H);
+  // 日差しの帯（宇宙以外）：斜めに差す薄い光の筋
+  if (terrain !== 'space') { c.globalAlpha = 0.05; for (let i = 0; i < 4; i++) { const x = W * (0.05 + i * 0.22); c.fillStyle = '#fff4dc'; c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 50 + i * 12, 0); c.lineTo(x + 50 + i * 12 + H * 0.5, H); c.lineTo(x + H * 0.5, H); c.closePath(); c.fill(); } }
+  c.restore();
+}
+// 地形ごとの漂うもの（毎フレーム、時間から位置を決めるだけ：状態を持たない）
+function drawAmbient(c, B, t) {
+  const T = B.terrain, n = 26;
+  c.save();
+  if (T === 'desert') { // 風に流れる砂
+    c.lineCap = 'round';
+    for (let i = 0; i < n; i++) { const sp = 60 + (i * 37 % 50), x = ((i * 173.3 + t * sp) % (BW + 120)) - 60, y = (i * 97.1 + Math.sin(t * 0.7 + i) * 18) % BH, L = 10 + (i % 5) * 4;
+      c.strokeStyle = `rgba(255,228,170,${0.1 + (i % 3) * 0.05})`; c.lineWidth = 1 + (i % 2); c.beginPath(); c.moveTo(x, y); c.lineTo(x + L, y + L * 0.18); c.stroke(); }
+  } else if (T === 'sea') { // 波のきらめき
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < n * 2; i++) { const x = (i * 131.7) % BW, y = (i * 211.3 + t * 4) % BH, a = Math.max(0, Math.sin(t * (2 + i % 3) + i * 1.7)); if (a < 0.6) continue;
+      c.fillStyle = `rgba(235,252,255,${Math.min(1, (a - 0.6) * 2.4)})`; c.fillRect(x - 4 * a, y - 0.7, 8 * a, 1.4); c.fillRect(x - 0.7, y - 2.5 * a, 1.4, 5 * a); }
+  } else if (T === 'space') { // 手前を流れる宇宙塵（奥行き）
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < n; i++) { const sp = 18 + (i % 4) * 14, x = ((i * 211.9 - t * sp) % (BW + 40) + BW + 40) % (BW + 40) - 20, y = (i * 157.7) % BH, a = 0.15 + (i % 4) * 0.08;
+      c.strokeStyle = `rgba(180,200,255,${a})`; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 3 + (i % 4) * 3, y); c.stroke(); }
+  } else { // 平地・山岳：舞う土ぼこりと綿毛
+    for (let i = 0; i < n; i++) { const x = ((i * 149.1 + t * (8 + i % 6)) % (BW + 40)) - 20, y = ((i * 263.7 - t * (3 + i % 3)) % BH + BH) % BH, r = 1 + (i % 3) * 0.6;
+      c.fillStyle = T === 'mountain' ? `rgba(230,220,205,${0.16 + (i % 3) * 0.06})` : `rgba(255,250,220,${0.14 + (i % 3) * 0.06})`; c.beginPath(); c.arc(x + Math.sin(t * 1.3 + i) * 6, y, r, 0, 7); c.fill(); }
+  }
+  c.restore();
 }
 // 毎フレーム重ねる、動く背景（波・雲の影・瞬く星）
 function drawLiveBg(c, B) {
@@ -11074,6 +11135,7 @@ function drawLiveBg(c, B) {
     for (let i = 0; i < 14; i++) { const x = (i * 157.3) % BW, y = (i * 311.7) % BH, a = 0.5 + 0.5 * Math.sin(t * (1.5 + i % 3) + i); c.fillStyle = `rgba(200,220,255,${0.5 * a})`; c.beginPath(); c.arc(x, y, 1 + a, 0, 7); c.fill(); }
     c.restore();
   }
+  if (SETTINGS.ambient !== false) drawAmbient(c, B, t);
 }
 
 // ===================== 弾とエフェクト =====================
@@ -11905,15 +11967,26 @@ function mapField(tab, w, h, step) {
   const pos = areas.map(a => nodeXY(a.id, w, h));
   const rnd = mulberry(tab === 'earth' ? 11 : 23), N = makeNoise(rnd);
   const cols = Math.ceil(w / step) + 1, rows = Math.ceil(h / step) + 1;
-  const idx = new Int16Array(cols * rows), d1a = new Float32Array(cols * rows), edge = new Uint8Array(cols * rows);
+  const idx = new Int16Array(cols * rows), d1a = new Float32Array(cols * rows), edge = new Uint8Array(cols * rows), wxa = new Float32Array(cols * rows), wya = new Float32Array(cols * rows);
   const R = Math.min(w, h) * (tab === 'earth' ? 0.185 : 0.12);
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
     const x = i * step, y = j * step, wx = x + (N(x / 70, y / 70, 3) - 0.5) * 44, wy = y + (N(x / 70 + 9, y / 70 + 9, 3) - 0.5) * 44;
     let b = -1, d1 = 1e9, d2 = 1e9;
     for (let k = 0; k < pos.length; k++) { const d = Math.hypot(pos[k][0] - wx, pos[k][1] - wy); if (d < d1) { d2 = d1; d1 = d; b = k; } else if (d < d2) d2 = d; }
-    const o = j * cols + i; idx[o] = b; d1a[o] = d1; edge[o] = d2 - d1 < 2.2 ? 1 : 0;
+    const o = j * cols + i; idx[o] = b; d1a[o] = d1; edge[o] = d2 - d1 < 2.2 ? 1 : 0; wxa[o] = wx - x; wya[o] = wy - y;
   }
-  return { areas, pos, N, cols, rows, idx, d1: d1a, edge, R, step };
+  // 任意の点での「いちばん近いエリア」と「2番目」：マス目の最寄りを候補に、ゆがみを補間して1点ずつ求める（境目がなめらかになる）
+  const cand = new Array(cols * rows);
+  const candOf = (ci, cj) => { const o = cj * cols + ci; if (cand[o]) return cand[o]; const set = new Set(); for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const ii = ci + di, jj = cj + dj; if (ii >= 0 && jj >= 0 && ii < cols && jj < rows) set.add(idx[jj * cols + ii]); } return (cand[o] = [...set]); };
+  const bil = (A, fx, fy) => { const i0 = clamp(Math.floor(fx), 0, cols - 2), j0 = clamp(Math.floor(fy), 0, rows - 2), tx = clamp(fx - i0, 0, 1), ty = clamp(fy - j0, 0, 1), o = j0 * cols + i0; return (A[o] * (1 - tx) + A[o + 1] * tx) * (1 - ty) + (A[o + cols] * (1 - tx) + A[o + cols + 1] * tx) * ty; };
+  const near = (x, y) => {
+    const fx = x / step, fy = y / step, cs = candOf(clamp(Math.round(fx), 0, cols - 1), clamp(Math.round(fy), 0, rows - 1));
+    const wx = x + bil(wxa, fx, fy), wy = y + bil(wya, fx, fy);
+    let k1 = -1, d1 = 1e9, k2 = -1, d2 = 1e9;
+    for (const k of cs) { if (k < 0) continue; const dd = Math.hypot(pos[k][0] - wx, pos[k][1] - wy); if (dd < d1) { k2 = k1; d2 = d1; d1 = dd; k1 = k; } else if (dd < d2) { d2 = dd; k2 = k; } }
+    return { k1, d1, k2, d2, wx, wy, cs };
+  };
+  return { areas, pos, N, cols, rows, idx, d1: d1a, edge, R, step, wx: wxa, wy: wya, near };
 }
 function mapBackdrop(tab, w, h, dpr) {
   const bc = document.createElement('canvas'); bc.width = Math.round(w * dpr); bc.height = Math.round(h * dpr);
@@ -11923,23 +11996,29 @@ function mapBackdrop(tab, w, h, dpr) {
   const land = (o) => { const a = areas[idx[o]]; if (!a) return false; if (a.terrain === 'sea') return d1[o] < 7; return d1[o] < R; };
   if (tab === 'earth') {
     const TER = { plain: [42, 70, 50], mountain: [76, 66, 56], desert: [116, 96, 64], sea: [150, 140, 104] };
-    paintTex(c, 0, 0, w, h, 2, (x, y) => {
-      const i = Math.min(cols - 1, Math.round(x / 2)), j = Math.round(y / 2), o = j * cols + i;
-      const a = areas[idx[o]], n = N(x / 60, y / 60, 4);
-      if (land(o)) {
-        let col = TER[a.terrain];
-        const hgt = N(x / 40 + 3, y / 40, 3), sh = clamp((N((x + 2) / 40 + 3, y / 40, 3) - hgt + N(x / 40 + 3, (y + 2) / 40, 3) - hgt) * (a.terrain === 'mountain' ? 22 : 10), -1, 1);
-        col = lerp3(col, [n * 40 + 30, n * 40 + 30, n * 30 + 20], 0.15);
-        col = shadeCol(col, sh);
-        const coast = d1[o] > R - 5 || (a.terrain === 'sea' && d1[o] > 4);
-        if (coast) col = lerp3(col, [170, 160, 120], 0.45);
-        return col;
-      }
-      const near = a && a.terrain !== 'sea' ? sstep(R + 16, R, d1[o]) : a ? sstep(20, 7, d1[o]) : 0;
-      let col = lerp3([9, 22, 44], [14, 34, 62], n);
-      col = lerp3(col, [26, 70, 98], near * 0.85);
+    const landR = a => a.terrain === 'sea' ? 7 : R;
+    paintTex(c, 0, 0, w, h, 1, (x, y) => {
+      const P = F.near(x, y), a = areas[P.k1], n = N(x / 60, y / 60, 4);
+      // 海の色
+      const nearSea = a && a.terrain !== 'sea' ? sstep(R + 16, R, P.d1) : a ? sstep(20, 7, P.d1) : 0;
+      let sea = lerp3([9, 22, 44], [14, 34, 62], n);
+      sea = lerp3(sea, [26, 70, 98], nearSea * 0.85);
       const wv = 1 - Math.abs(2 * N(x / 18, y / 9, 2) - 1);
-      return lerp3(col, [60, 110, 150], sstep(0.9, 1, wv) * 0.18);
+      sea = lerp3(sea, [60, 110, 150], sstep(0.9, 1, wv) * 0.18);
+      if (!a) return sea;
+      const lr = landR(a), landK = sstep(0.8, -0.8, P.d1 - lr); // 陸の度合い（海岸でなめらかに）
+      if (landK <= 0) return sea;
+      // 陸の色：となりのエリアと地形が違うときは、境目で少し混ぜる
+      let col = TER[a.terrain];
+      const b = areas[P.k2];
+      if (b && b.terrain !== a.terrain && P.d2 < landR(b)) col = lerp3(col, TER[b.terrain], (1 - sstep(0, 6, (P.d2 - P.d1) / 2)) * 0.5);
+      const hgt = N(x / 40 + 3, y / 40, 3), sh = clamp((N((x + 2) / 40 + 3, y / 40, 3) - hgt + N(x / 40 + 3, (y + 2) / 40, 3) - hgt) * (a.terrain === 'mountain' ? 22 : 10), -1, 1);
+      col = lerp3(col, [n * 40 + 30, n * 40 + 30, n * 30 + 20], 0.15);
+      col = shadeCol(col, sh);
+      const coastK = a.terrain === 'sea' ? sstep(3, 5, P.d1) : sstep(lr - 7, lr - 3, P.d1); // 波打ち際の砂浜
+      col = lerp3(col, [170, 160, 120], coastK * 0.45);
+      col = lerp3(col, [222, 236, 236], sstep(0.9, 0.1, Math.abs(P.d1 - lr)) * 0.22); // 白い波打ち際
+      return lerp3(sea, col, landK);
     });
     // 海岸線
     c.save(); c.strokeStyle = 'rgba(190,220,230,.28)'; c.lineWidth = 1;
@@ -11986,23 +12065,35 @@ function territoryLayer(tab, w, h, dpr) {
   const sig = F.areas.map(a => G.areas[a.id].owner || '-').join(',');
   const key = `${tab}:${w}x${h}:${sig}`;
   if (UI.terr && UI.terr.key === key) return UI.terr.cv;
-  const { areas, cols, rows, idx, d1, R } = F, lim = tab === 'earth' ? R : R * 1.1;
-  const cv = document.createElement('canvas'); cv.width = cols; cv.height = rows;
-  const cc = cv.getContext('2d'), img = cc.createImageData(cols, rows), d = img.data;
-  const rgbOf = {}; for (const f of FACTIONS) rgbOf[f.id] = rgb3(f.color);
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    const o = j * cols + i, a = areas[idx[o]]; if (!a) continue;
-    const own = G.areas[a.id].owner; if (!own) continue;
-    if (d1[o] > lim) continue;
-    let border = d1[o] > lim - 2.5;
-    if (!border) for (const q of [o - 1, o + 1, o - cols, o + cols]) { if (q < 0 || q >= idx.length) continue; const b = areas[idx[q]]; if (b && G.areas[b.id].owner !== own && d1[q] <= lim) { border = true; break; } }
-    const [r, g, b] = rgbOf[own], k = o * 4;
-    d[k] = r; d[k + 1] = g; d[k + 2] = b; d[k + 3] = border ? (tab === 'earth' ? 170 : 110) : (tab === 'earth' ? 46 : 26);
+  // 勢力の色の領域：1点ずつ「いちばん近いエリア」と「持ち主の違う、いちばん近いエリア」を比べて、境目をなめらかに描く
+  const { areas, pos, cols, rows, idx, step, R } = F, lim = tab === 'earth' ? R : R * 1.1;
+  const own = areas.map(a => G.areas[a.id].owner || null), rgbOf = {}; for (const f of FACTIONS) rgbOf[f.id] = rgb3(f.color);
+  const S = 1, ow = Math.round(w * S), oh = Math.round(h * S);
+  const cv = document.createElement('canvas'); cv.width = ow; cv.height = oh;
+  const cc = cv.getContext('2d'), img = cc.createImageData(ow, oh), d = img.data;
+  const fill = tab === 'earth' ? 40 : 24, line = tab === 'earth' ? 190 : 130, glow = tab === 'earth' ? 46 : 34, bw = 1.6;
+  const cand = new Array(cols * rows); // 近くのエリアの候補（3×3マスの最寄り）
+  const candOf = (ci, cj) => { const o = cj * cols + ci; if (cand[o]) return cand[o]; const set = new Set(); for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const ii = ci + di, jj = cj + dj; if (ii >= 0 && jj >= 0 && ii < cols && jj < rows) set.add(idx[jj * cols + ii]); } return (cand[o] = [...set]); };
+  const bil = (A, fx, fy) => { const i0 = Math.min(cols - 2, Math.floor(fx)), j0 = Math.min(rows - 2, Math.floor(fy)), tx = fx - i0, ty = fy - j0, o = j0 * cols + i0; return (A[o] * (1 - tx) + A[o + 1] * tx) * (1 - ty) + (A[o + cols] * (1 - tx) + A[o + cols + 1] * tx) * ty; };
+  for (let py = 0; py < oh; py++) for (let px = 0; px < ow; px++) {
+    const x = (px + 0.5) / S, y = (py + 0.5) / S, fx = x / step, fy = y / step;
+    const cs = candOf(Math.min(cols - 1, Math.round(fx)), Math.min(rows - 1, Math.round(fy)));
+    const wx = x + bil(F.wx, fx, fy), wy = y + bil(F.wy, fx, fy);
+    let k1 = -1, d1 = 1e9;
+    for (const k of cs) { if (k < 0) continue; const dd = Math.hypot(pos[k][0] - wx, pos[k][1] - wy); if (dd < d1) { d1 = dd; k1 = k; } }
+    const o1 = k1 >= 0 ? own[k1] : null; if (!o1 || d1 > lim + 1) continue;
+    let dO = 1e9; for (const k of cs) { if (k < 0 || own[k] === o1) continue; const dd = Math.hypot(pos[k][0] - wx, pos[k][1] - wy); if (dd < dO) dO = dd; }
+    const hb = Math.min((dO - d1) / 2, lim - d1); // 境目（よその領域か、領域の外側）までの近さ
+    const edge = 1 - sstep(bw - 0.7, bw + 0.5, hb), inner = 1 - sstep(bw, bw + 12, hb), out = sstep(-0.6, 0.6, lim - d1 + 0.3);
+    const a = (fill + (line - fill) * edge + glow * inner * (1 - edge)) * out;
+    if (a < 1) continue;
+    const [r, g, b] = rgbOf[o1], q = (py * ow + px) * 4;
+    d[q] = r + (255 - r) * edge * 0.25; d[q + 1] = g + (255 - g) * edge * 0.25; d[q + 2] = b + (255 - b) * edge * 0.25; d[q + 3] = a;
   }
   cc.putImageData(img, 0, 0);
   const out = document.createElement('canvas'); out.width = Math.round(w * dpr); out.height = Math.round(h * dpr);
   const oc = out.getContext('2d'); oc.imageSmoothingEnabled = true; oc.imageSmoothingQuality = 'high';
-  oc.drawImage(cv, 0, 0, cols - 1, rows - 1, 0, 0, out.width * ((cols - 1) * F.step / w), out.height * ((rows - 1) * F.step / h));
+  oc.drawImage(cv, 0, 0, out.width, out.height);
   UI.terr = { key, cv: out };
   return out;
 }
@@ -13225,7 +13316,16 @@ function renderBattle(B) {
     if (!e.alive) continue;
     if (e.kind === 'mech') {
       const D = DES[e.T.id], k = unitK(e.T.id, e.r * MVIS), fy = e.y + (D?.kind === 'craft' || (e.transformed && D?.jet) ? 10 : 40 * k);
-      if (B.terrain !== 'space') { c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(e.x + 2, fy + 1.5, e.r * 1.1, e.r * 0.4, 0, 0, 7); c.fill(); }
+      if (B.terrain !== 'space') {
+        const sg = c.createRadialGradient(e.x + 3, fy + 2, 0, e.x + 3, fy + 2, e.r * 1.35); sg.addColorStop(0, 'rgba(0,0,0,.42)'); sg.addColorStop(0.6, 'rgba(0,0,0,.22)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = sg; c.beginPath(); c.ellipse(e.x + 3, fy + 2, e.r * 1.35, e.r * 0.5, 0, 0, 7); c.fill();
+        if (B.terrain === 'sea') { // 足元の波紋
+          c.save(); c.globalCompositeOperation = 'lighter';
+          for (let k = 0; k < 2; k++) { const q = ((B.t * 0.9 + k * 0.5 + e.id * 0.37) % 1); c.strokeStyle = `rgba(210,245,255,${0.42 * (1 - q)})`; c.lineWidth = 1.6; c.beginPath(); c.ellipse(e.x, fy, e.r * (1.2 + q * 1.3), e.r * (0.42 + q * 0.45), 0, 0, 7); c.stroke(); }
+          if ((e.mv || 0) > 0.3) { c.strokeStyle = 'rgba(235,250,255,.35)'; c.lineWidth = 2; c.beginPath(); c.ellipse(e.x, fy, e.r * 1.1, e.r * 0.4, 0, 0.2, Math.PI - 0.2); c.stroke(); } // 動くと白い波
+          c.restore();
+        }
+      }
       if (e === B.ctrl && !B.over) { // 操作している機体：光る金の二重リングと回る目盛り
         const pu = 0.5 + 0.5 * Math.sin(B.t * 5);
         c.save(); c.globalCompositeOperation = 'lighter';
