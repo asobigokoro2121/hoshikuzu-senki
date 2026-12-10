@@ -904,7 +904,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #1c2256 0%, var(--b
     </div>
     <p class="t-foot">スマホはスティックとボタン、PCは WASD と J・K・L で操作</p>
     <p class="t-secret" id="t-secret" hidden></p>
-    <span class="t-ver">v217</span>
+    <span class="t-ver">v218</span>
   </section>
 
   <section id="scr-faction" class="scr" hidden>
@@ -7576,7 +7576,7 @@ const HSTYLE = {
   jup: { r: 1.8, cw: 15, w: 1.06, flare: 1.08, chest: 'a', plate: 'b', skirt: 'a', side: 'b', thigh: 'b', knee: 'c', shin: 'a', foot: 'b', fore: 'a', pad: 'heavy', back: 'thrusters', piston: true },
   mrc: { r: 1, cw: 14, flare: 1.04, chest: 'a', plate: 'b', skirt: 'b', side: 'a', thigh: 'b', knee: 'a', shin: 'a', foot: 'b', fore: 'a', pad: 'ugf', back: 'thrusters' },
 };
-let LEAN = 0; // 上半身の傾き（立ち絵はまっすぐ立たせる。体型によっては前かがみ）
+const LEAN = 0; // 上半身の傾き（立ち絵はまっすぐ立たせる）
 const colOf = (P, k, fb) => (k && P[k]) || (typeof k === 'string' && k[0] === '#' ? k : fb);
 
 // ---------- 体格 ----------
@@ -7923,22 +7923,6 @@ function hub(c, x, y, r, P) { part(c, pEll(x, y, r, r), P.d2, { d: 0.6 }); flat(
 const CHIBI = { TS: 0.92, LEG: 1.3, Y0: 20 - (41.6 - 18) * (1.3 - 1), HS: 1.42, NECK: -22, ARM: 0.92, BACK: 1.1, PAD: 1.0 };
 // 胴の座標 → 機体の座標
 function chibiPt(x, y) { const qx = x * CHIBI.TS, qy = (y - 8) * CHIBI.TS; return [qx - LEAN * qy, qy + CHIBI.Y0]; }
-// 体型：機体ごとに頭・胴・腕・肩・脚の大きさの割合を変える（描くあいだだけ CHIBI を差し替える）
-const BODY_TYPE = {
-  brute: { TS: 1.1, HS: 1.0, ARM: 1.14, PAD: 1.42, BACK: 1.24, LEG: 1.02 }, // ゴリラ型：大きな肩と腕、小さな頭、短い脚
-  knight: { TS: 1.04, HS: 1.16, ARM: 1.04, PAD: 1.3, BACK: 1.3, LEG: 1.2 }, // 騎士型：肩と背中を大きく、どっしり
-  mini: { TS: 0.78, HS: 2.15, ARM: 0.8, PAD: 0.82, BACK: 1.0, LEG: 1.0 }, // 大頭：頭が大きく、体は小さい
-  hunch: { TS: 1.0, HS: 1.14, ARM: 0.98, PAD: 1.12, BACK: 1.16, LEG: 1.12 }, // 獣型：肩と背中をやや大きく（傾けない）
-  stocky: { TS: 1.12, HS: 1.12, ARM: 1.06, PAD: 1.24, BACK: 1.14, LEG: 0.96 }, // ずんぐり：胴が太く、背が低い
-};
-function withBody(B, fn) {
-  if (!B) return fn();
-  const o = { ...CHIBI }, l0 = LEAN;
-  for (const k of ['TS', 'HS', 'ARM', 'PAD', 'BACK', 'LEG']) if (B[k] != null) CHIBI[k] = B[k];
-  CHIBI.Y0 = 20 - (41.6 - 18) * (CHIBI.LEG - 1);
-  if (B.lean != null) LEAN = B.lean;
-  try { return fn(); } finally { Object.assign(CHIBI, o); LEAN = l0; }
-}
 function chibiUpper(c) { c.translate(0, CHIBI.Y0); c.transform(1, 0, -LEAN, 1, 0, 0); c.scale(CHIBI.TS, CHIBI.TS); c.translate(0, -8); }
 // 太く短い脚：膝当てと大きなブーツ
 function chibiLegs(c, P, st, o = {}) {
@@ -8124,15 +8108,6 @@ const ACE_PARTS = {
 
 // ---------- 組み立て ----------
 function hero(f, s) {
-  const BT = typeof s.body === 'string' ? BODY_TYPE[s.body] : s.body;
-  if (BT) { // 体型つき：絵を描くときだけ割合を差し替える
-    const h = withBody(BT, () => hero(f, { ...s, body: null }));
-    const b0 = h.body, p0 = h.pad, fa = h.forearmFn;
-    h.body = (c, P, team) => withBody(BT, () => b0(c, P, team));
-    if (p0) h.pad = (c, P) => withBody(BT, () => p0(c, P));
-    if (fa) h.forearmFn = (...a) => withBody(BT, () => fa(...a));
-    return h;
-  }
   const st = applyBuild({ ...HSTYLE[f], ...(s.style || {}) }, s.build || 'std'); st.padK = CHIBI.PAD;
   const headF = s.head && HEADS[s.head];
   const hasArmor = s.legs && s.legs.kind === 'armor';
@@ -8158,7 +8133,6 @@ function hero(f, s) {
       if (s.ace?.back) for (const k of [].concat(s.ace.back)) ACE_PARTS.back[k]?.(c, P);
       if (s.back) heroBack(c, P, f, s.back, s); else heroBack(c, P, f, st.back, s);
       if (s.pre) s.pre(c, P);
-      for (const k of [].concat(s.sig || [])) SIG[k]?.(c, P, f);
       c.restore();
       const lk = s.legs && s.legs.kind;
       c.save(); c.translate(0, 41.6); c.scale(1, CHIBI.LEG); c.translate(0, -41.6); // 脚は足元から縦に伸ばす
@@ -8183,85 +8157,6 @@ function hero(f, s) {
     pad: s.pad === false ? null : (c, P) => { c.save(); chibiUpper(c); heroPad(c, P, 1, st, { ...(s.pad || {}), ...(s.padR || {}) }); if (s.ace?.spikes) ACE_PARTS.spikes(c, P, sh); if (s.ace?.mark) ACE_PARTS.mark(c, P, s.ace.mark, ...(s.ace.markAt || [22, -14])); c.restore(); },
   };
 }
-
-// ===================== 機体ごとの目印になる大きな部品 =====================
-const SIG = {
-  tail(c, P) { // 機械の尾：腰の後ろから伸びる節つきの尾と、先の刃
-    const pts = [[-6, 10], [-15, 16], [-25, 20], [-34, 19], [-42, 14], [-48, 7]];
-    for (let i = pts.length - 2; i >= 0; i--) { const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], r = 4.6 - i * 0.6, a = Math.atan2(y1 - y0, x1 - x0);
-      const seg = pPoly([[x0 + Math.sin(a) * r, y0 - Math.cos(a) * r], [x1 + Math.sin(a) * r * 0.8, y1 - Math.cos(a) * r * 0.8], [x1 - Math.sin(a) * r * 0.8, y1 + Math.cos(a) * r * 0.8], [x0 - Math.sin(a) * r, y0 + Math.cos(a) * r]], 1.2);
-      part(c, seg, i % 2 ? P.b : P.a, { d: 1.2 }); hub(c, x0, y0, r * 0.5, P); }
-    part(c, pPoly([[-46, 9], [-52, -4], [-56, 2], [-50, 12]], 0.6), P.c, { d: 1 }); // 先の刃
-    ln(c, [[-47.6, 6], [-53, -1]], shadeOf(P.c), 0.6);
-  },
-  crane(c, P) { // 背中の作業クレーン：頭の上まで伸びる腕と、照明つきのフック
-    part(c, pRect(-9, -30, 10, 12, 2), P.d2, { d: 1 });
-    const boom = pPoly([[-6, -28], [-2, -30], [-12, -66], [-17, -64]], 1); part(c, boom, P.a, { d: 1.3 });
-    stripes(c, boom, '#2a2a30', 1.6);
-    const jib = pPoly([[-17, -68], [-12, -66], [16, -70], [16, -65], [-14, -62]], 1); part(c, jib, P.a, { d: 1.2 });
-    hub(c, -14, -65, 3, P);
-    ln(c, [[14, -66], [14, -50]], '#14161c', 0.8);
-    part(c, pPoly([[11, -50], [17, -50], [16, -45], [14, -42], [12, -45]], 0.6), P.d, { d: 0.6, panel: false });
-    part(c, pRect(-4, -76, 8, 5, 1.4), P.d2, { d: 0.6 }); eye(c, pRect(-2.6, -74.6, 5.2, 2.2, 0.8), '#ffe9a6', { blur: 4 });
-  },
-  dorsal(c, P) { // 背びれ：背中から大きく立つひれ
-    const fin = pPoly([[-2, -24], [-10, -66], [-18, -62], [-24, -40], [-20, -20]], 2.4); part(c, fin, P.a, { d: 1.6 });
-    clipBand(c, fin, [[-30, -48], [0, -52], [0, -46], [-30, -42]], P.c);
-    for (let i = 0; i < 3; i++) ln(c, [[-6 - i * 4, -26], [-12 - i * 3, -56 + i * 6]], shadeOf(P.a), 0.6);
-    for (const y of [-34, -28]) eye(c, pRect(-22, y, 5, 1.4, 0.6), P.e, { blur: 3 });
-  },
-  crescent(c, P) { // 三日月の背板：背中に大きな弧
-    const cr = new Path2D(); cr.arc(0, -30, 40, Math.PI * 0.82, Math.PI * 2.18, false); cr.arc(6, -38, 33, Math.PI * 2.12, Math.PI * 0.88, true); cr.closePath();
-    part(c, cr, P.b, { d: 1.6 });
-    c.save(); c.clip(cr); c.strokeStyle = P.c; c.lineWidth = 2.2 * ART.lwm; c.beginPath(); c.arc(2, -33, 36.5, Math.PI * 0.85, Math.PI * 2.15); c.stroke(); c.restore();
-    for (const a of [1.05, 1.5, 1.95]) { const x = Math.cos(a * Math.PI) * 38, y = -30 + Math.sin(a * Math.PI) * 38; eye(c, pEll(x, y + 2, 2, 2), P.e, { blur: 4, line: false }); }
-  },
-  missilepod(c, P) { // 肩の上の箱型ミサイルランチャー（左右）
-    for (const m of [-1, 1]) {
-      c.save(); c.translate(m * 19, -36); c.rotate(m * 0.12);
-      const box = pRect(-9, -9, 18, 17, 2); part(c, box, P.b, { d: 1.6 });
-      clipBand(c, box, [[-10, 5], [10, 5], [10, 8], [-10, 8]], P.c);
-      for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { part(c, pEll(-5 + i * 5, -4.6 + j * 5.4, 1.9, 1.9), P.d2, { d: 0.4, panel: false }); flat(c, pEll(-5 + i * 5, -4.6 + j * 5.4, 0.9, 0.9), '#ff8a5a', true, 0.4); }
-      c.restore();
-    }
-  },
-  radar(c, P) { // 背中のレーダー：柱の上の円盤
-    part(c, pRect(-9, -62, 5, 40, 1.2), P.d, { d: 0.8 });
-    for (let y = -56; y < -26; y += 6) ln(c, [[-9, y], [-4, y + 3]], P.d2, 0.6);
-    const dome = pEll(-6.5, -66, 22, 6); part(c, dome, '#e8ecf4', { d: 1.4 });
-    clipBand(c, dome, [[-30, -67.4], [16, -67.4], [16, -64.6], [-30, -64.6]], P.c);
-    for (const x of [-20, -6.5, 7]) eye(c, pEll(x, -66, 1.3, 1.3), P.e, { blur: 3, line: false });
-  },
-  banner(c, P, f) { // 背中の旗：勢力の紋章入り
-    part(c, pRect(-15, -82, 3, 70, 1), '#d6d9e3', { d: 0.8 });
-    part(c, pEll(-13.5, -84, 2.6, 2.6), '#f2c14e', { d: 0.6 });
-    const fl = pPoly([[-13, -80], [-44, -78], [-40, -66], [-46, -54], [-13, -56]], 0.8); part(c, fl, P.c, { d: 1.2 });
-    clipBand(c, fl, [[-50, -60], [-12, -60], [-12, -56], [-50, -56]], P.a);
-    if (f) drawEmblem(c, f, -27, -68, 15, '#ffffff', 'rgba(0,0,0,.35)');
-  },
-  chimney(c, P) { // 煙突：作業機の排気筒と煙
-    for (const [x, h] of [[-14, 46], [-4, 38]]) { const st = pRect(x - 3.6, -20 - h, 7.2, h, 1.4); part(c, st, P.d, { d: 1.2 }); clipBand(c, st, [[x - 5, -20 - h + 4], [x + 5, -20 - h + 4], [x + 5, -20 - h + 7], [x - 5, -20 - h + 7]], '#f2c14e'); part(c, pRect(x - 4.6, -22 - h, 9.2, 4, 1), P.d2, { d: 0.6 }); }
-    for (const [x, y, r] of [[-15, -72, 5], [-19, -80, 6.5], [-25, -88, 7.5], [-5, -63, 4], [-8, -70, 5]]) { c.fillStyle = 'rgba(190,190,200,.55)'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
-  },
-  horns(c, P) { // 肩から立つ大きな角
-    for (const m of [-1, 1]) { const h = pPoly(mir(m, [[10, -22], [18, -26], [30, -48], [34, -66], [26, -52], [14, -34]]), 2); part(c, h, P.c, { d: 1.4 }); ln(c, mir(m, [[16, -28], [28, -52]]), shadeOf(P.c), 0.7); }
-  },
-  reactor(c, P) { // 背中の炉：頭の後ろで光る球
-    for (const m of [-1, 1]) part(c, pPoly(mir(m, [[4, -26], [8, -28], [14, -56], [10, -58]]), 0.8), P.d, { d: 0.8 });
-    const g = pEll(0, -62, 12, 12); part(c, g, P.d2, { d: 1.4 });
-    eye(c, pEll(0, -62, 8.4, 8.4), P.e, { blur: 8, line: false });
-    c.save(); c.strokeStyle = P.b; c.lineWidth = 2 * ART.lwm; c.beginPath(); c.ellipse(0, -62, 17, 5, -0.3, 0, 7); c.stroke(); c.restore();
-  },
-  dish(c, P) { // 通信アンテナ：背中から伸びる大きな皿
-    part(c, pRect(-7, -32, 4, 16, 1.2), P.d, { d: 0.8 });
-    part(c, pPoly([[-9, -34], [-1, -34], [-5, -46]], 0.4), P.d2, { d: 0.6 });
-    c.save(); c.translate(-6, -54); c.rotate(-0.5);
-    const d = pEll(0, 0, 17, 7); part(c, d, '#e8ecf4', { d: 1.4 });
-    part(c, pEll(0, 1.4, 12, 4.4), '#b8c0d0', { d: -0.8, panel: false });
-    ln(c, [[0, 0], [0, -11]], '#30343e', 0.8); eye(c, pEll(0, -11.6, 1.8, 1.8), P.e, { blur: 5, line: false });
-    c.restore();
-  },
-};
 
 // ===================== 頭 =====================
 // 頭の高さはおよそ18（-42〜-24）。目は光らせ、輪郭は角を立てる。
@@ -9027,10 +8922,10 @@ const JET = {
 // ===================== 地球統合政府 =====================
 DES.ugf_trooper = mech('ugf', { head: 'trooper', back: 'pack', pad: { kind: 'square', num: '07' }, torso: { num: '' } });
 DES.ugf_trooper2 = mech('ugf', { head: 'trooper2', back: 'pack2', pad: { kind: 'square', num: '12' }, off: { shield: 'std' }, P: { a: '#3567d4' } });
-DES.ugf_gunner = mech('ugf', { body: 'brute', sig: 'missilepod', head: 'gunner', back: 'cannons2', legs: { w: 1.2, lx: 8.8 }, torso: { w: 16.4 }, pad: { kind: 'heavy' }, P: { a: '#4a6fb2' } });
-DES.ugf_scout = mech('ugf', { body: 'mini', sig: 'radar', head: 'scout', back: 'wings', legs: { w: 0.86, lx: 6.6 }, torso: { w: 12.4 }, pad: { kind: 'slim' }, jet: JET.scout, P: { a: '#4b86e6' } });
-DES.ugf_knight = mech('ugf', { body: 'knight', sig: 'banner', head: 'knight', back: 'wings', pad: { kind: 'pauldron' }, off: { shield: 'kite' }, P: { a: '#335ec6', c: '#e9b949' } });
-DES.ugf_fortress = mech('ugf', { body: 'brute', head: 'fortress', back: 'bigcannon', legs: { w: 1.38, lx: 9.6 }, torso: { w: 18.4 }, pad: { kind: 'barrier' }, hand: 'rail', scale: 1.06, pivot: [20, -11], P: { a: '#40609e' } });
+DES.ugf_gunner = mech('ugf', { head: 'gunner', back: 'cannons2', legs: { w: 1.2, lx: 8.8 }, torso: { w: 16.4 }, pad: { kind: 'heavy' }, P: { a: '#4a6fb2' } });
+DES.ugf_scout = mech('ugf', { head: 'scout', back: 'wings', legs: { w: 0.86, lx: 6.6 }, torso: { w: 12.4 }, pad: { kind: 'slim' }, jet: JET.scout, P: { a: '#4b86e6' } });
+DES.ugf_knight = mech('ugf', { head: 'knight', back: 'wings', pad: { kind: 'pauldron' }, off: { shield: 'kite' }, P: { a: '#335ec6', c: '#e9b949' } });
+DES.ugf_fortress = mech('ugf', { head: 'fortress', back: 'bigcannon', legs: { w: 1.38, lx: 9.6 }, torso: { w: 18.4 }, pad: { kind: 'barrier' }, hand: 'rail', scale: 1.06, pivot: [20, -11], P: { a: '#40609e' } });
 DES.ugf_valkyr = mech('ugf', { off: { gun2: true }, head: 'valkyr', back: 'bigwings', legs: { w: 0.88, lx: 6.8 }, torso: { w: 12.6 }, pad: { kind: 'slim' }, jet: JET.valkyr, craftJets: [[-28, -3.6], [-28, 3.6]], P: { a: '#2f6ee0', c: '#ffd36a' } });
 DES.ugf_paladin = mech('ugf', { head: 'paladin', back: 'cape', pad: { kind: 'pauldron', col: '#f2f4fa' }, off: { shield: 'tower' }, helm: '#f2f4fa', torso: { chest: '#f2f4fa', plate: '#2f58c8' }, legs: { shin: '#f2f4fa', knee: '#2f58c8' }, scale: 1.05, P: { a: '#2f58c8', b: '#eef1f8', c: '#e8b84a', e: '#9ff6ff' } });
 DES.ugf_knight_k = mech('ugf', { head: 'knight', back: 'wings', pad: { kind: 'pauldron' }, off: { shield: 'kite' }, hand: 'lrifle', plume: '#c4303e', P: { a: '#c4303e', b: '#eceff6', c: '#e8c06a', d: '#262a3e', e: '#ffe27a' } });
@@ -9086,10 +8981,10 @@ DES.col_drone = {
   pad: null,
 };
 DES.col_lancer = mech('col', { head: 'lancer', back: 'pack', pad: { fin: 'L' } });
-DES.col_raider = mech('col', { body: 'hunch', sig: 'horns', off: { blade: true }, head: 'raider', back: 'finpack', legs: { w: 0.9, lx: 7, flare: 1.3, shin: '#1f3d36' }, torso: { w: 13.6 }, pad: { kind: 'slim' }, P: { a: '#46d3a4' } });
+DES.col_raider = mech('col', { off: { blade: true }, head: 'raider', back: 'finpack', legs: { w: 0.9, lx: 7, flare: 1.3, shin: '#1f3d36' }, torso: { w: 13.6 }, pad: { kind: 'slim' }, P: { a: '#46d3a4' } });
 DES.col_lancer2 = mech('col', { head: 'lancer2', back: 'pack', pad: { fin: 'both' }, off: { shield: 'round' }, torso: { chest: '#e7dcc0' }, P: { a: '#24a57e' } });
-DES.col_sniper = mech('col', { body: 'stocky', sig: 'radar', head: 'sniper', back: 'pack', pad: { kind: 'heavy' }, legs: { w: 1.14, lx: 8.4 }, torso: { w: 15.2 }, P: { a: '#6f7d4a', b: '#e2d6b2', c: '#ff6a3a' } });
-DES.col_commander = mech('col', { body: 'knight', sig: 'banner', head: 'commander', back: 'cannon', pad: { kind: 'pauldron', col: '#efe4c4', cape: true, fin: 'R' }, torso: { chest: '#efe4c4' }, P: { a: '#2a8a6c', b: '#efe4c4', c: '#f2b64e' } });
+DES.col_sniper = mech('col', { head: 'sniper', back: 'pack', pad: { kind: 'heavy' }, legs: { w: 1.14, lx: 8.4 }, torso: { w: 15.2 }, P: { a: '#6f7d4a', b: '#e2d6b2', c: '#ff6a3a' } });
+DES.col_commander = mech('col', { head: 'commander', back: 'cannon', pad: { kind: 'pauldron', col: '#efe4c4', cape: true, fin: 'R' }, torso: { chest: '#efe4c4' }, P: { a: '#2a8a6c', b: '#efe4c4', c: '#f2b64e' } });
 DES.col_comet = mech('col', { off: { blade: true }, head: 'comet', back: 'comet', legs: { w: 0.92, lx: 7.2, flare: 1.2 }, torso: { w: 14 }, pad: { kind: 'slim' }, jets: [[-19, -10, 10, Math.PI / 2 + 0.3], [19, -10, 10, Math.PI / 2 - 0.3]], P: { a: '#ece5cf', b: '#22a37c', c: '#ff7a3a' } });
 DES.col_emperor = mech('col', { head: 'emperor', back: 'crown', legs: { w: 1.34, lx: 9.8, flare: 1.2, shin: '#efe6c8' }, torso: { w: 19, core: '#ffd27a', chest: '#efe6c8' }, pad: { big: true, fin: 'both' }, off: { claw: true }, hand: 'claw', scale: 1.12, pivot: [21, -11], P: { a: '#2a9c78', b: '#efe6c8', c: '#e8b84a' } });
 DES.col_comet_r = mech('col', { off: { blade: true }, head: 'comet', back: 'comet', legs: { w: 0.92, lx: 7.2, flare: 1.2 }, torso: { w: 14 }, pad: {}, jets: [[-19, -10, 10, Math.PI / 2 + 0.3], [19, -10, 10, Math.PI / 2 - 0.3]], flameCol: '#7ffff0', P: { a: '#2b303b', b: '#c9ced9', c: '#3ff0c8', d: '#14171d', e: '#3ff0c8', w: '#3a3f4a', beam: '#9ffff0' } });
@@ -9097,15 +8992,15 @@ DES.col_comet_r = mech('col', { off: { blade: true }, head: 'comet', back: 'come
 // ===================== 月面企業連合 =====================
 DES.lun_frame = mech('lun', { head: 'frame', back: 'frame', pad: {}, torso: { mark: '01' } });
 DES.lun_frame2 = mech('lun', { head: 'frame2', back: 'frame', off: { shield: 'hex' }, torso: { mark: '02', chest: '#8f80e0' }, legs: { shin: '#8f80e0' }, pad: { col: '#8f80e0' } });
-DES.lun_arbalest = mech('lun', { body: 'knight', head: 'arbalest', back: 'bow', pad: { kind: 'heavy' }, legs: { w: 1.15, lx: 7.8 }, torso: { w: 14.6 }, P: { a: '#6a6f96', b: '#d8d2ff' } });
+DES.lun_arbalest = mech('lun', { head: 'arbalest', back: 'bow', pad: { kind: 'heavy' }, legs: { w: 1.15, lx: 7.8 }, torso: { w: 14.6 }, P: { a: '#6a6f96', b: '#d8d2ff' } });
 DES.lun_mirage = mech('lun', { off: { gun2: true }, head: 'mirage', back: 'incom', pad: { col: '#c9c4ef' }, legs: { w: 0.9 }, P: { a: '#e6e8f6', b: '#7f72de' } });
-DES.lun_halberd = mech('lun', { body: 'knight', sig: 'crescent', head: 'halberd', back: 'frame', pad: { kind: 'barrier' }, P: { a: '#4b4190', b: '#e3dcff' }, off: { shield: 'hex', big: 1.2 }, legs: { w: 1.25, lx: 8.4 }, torso: { w: 15 }, melee: { twin: 'halberd' }, scale: 1.05 });
+DES.lun_halberd = mech('lun', { head: 'halberd', back: 'frame', pad: { kind: 'barrier' }, P: { a: '#4b4190', b: '#e3dcff' }, off: { shield: 'hex', big: 1.2 }, legs: { w: 1.25, lx: 8.4 }, torso: { w: 15 }, melee: { twin: 'halberd' }, scale: 1.05 });
 DES.lun_seraph = mech('lun', { head: 'seraph', back: 'wings', pad: {}, orbit: { n: 4, rx: 30, ry: 6, cy: -40, col: '#e0bcff', shape: 'blade', body: '#f1effb', speed: 1.1 } });
 DES.lun_gloria = mech('lun', { head: 'gloria', back: 'gloria', pad: { big: true, line: '#ffd36a' }, torso: { core: '#ffd36a' }, scale: 1.06, orbit: { n: 6, rx: 34, ry: 7, cy: -44, col: '#ffe9a6', shape: 'blade', body: '#f1effb', speed: 0.9 }, P: { c: '#ffd36a', e: '#ffe9a6' } });
 DES.lun_seraph_y = mech('lun', { head: 'seraph', back: 'wings', pad: {}, orbit: { n: 4, rx: 30, ry: 6, cy: -40, col: '#9fe0ff', shape: 'blade', body: '#ffffff', speed: 1.2 }, melee: { twin: 'twin' }, P: { a: '#ffffff', b: '#4f8fe6', c: '#ffd36a', e: '#9fe0ff' } });
 
 // ===================== 小惑星資源公社 =====================
-DES.ast_miner = mech('ast', { body: 'stocky', sig: 'chimney', head: 'miner', back: 'exhaust', off: { drill: true }, legs: { w: 1.05 }, torso: { label: 'MN-02' }, pad: {} });
+DES.ast_miner = mech('ast', { head: 'miner', back: 'exhaust', off: { drill: true }, legs: { w: 1.05 }, torso: { label: 'MN-02' }, pad: {} });
 DES.ast_wasp = {
   f: 'ast', kind: 'craft', craftJets: [[-10, -6.6], [-10, 6.6]],
   craft(c, P) {
@@ -9122,9 +9017,9 @@ DES.ast_wasp = {
     for (const m of [-1, 1]) { glassPart(c, pEll(14.4, m * 3.2, 2.8, 2.2), P.g); ln(c, [[17, m * 2], [25, m * 7.6]], OL, 1); }
   },
 };
-DES.ast_guard = mech('ast', { body: 'brute', head: 'guard', back: 'exhaust', off: { shield: 'riot' }, pad: { kind: 'square' }, torso: { label: 'SEC-4' }, P: { a: '#45597c', b: '#e3e6ee', c: '#f2c14e' } });
-DES.ast_digger = mech('ast', { body: 'brute', sig: 'crane', head: 'digger', back: 'cannons2', off: { drill: true }, legs: { w: 1.25, lx: 9.2 }, torso: { w: 17.4, label: 'DG-7' }, pad: {}, hand: 'drill', scale: 1.04, pivot: [19.6, -11] });
-DES.ast_merc = mech('ast', { body: 'stocky', sig: 'missilepod', head: 'merc', back: 'pods', pad: {}, padR: { col: '#8a8f99' }, P: { a: '#d98c2a' },
+DES.ast_guard = mech('ast', { head: 'guard', back: 'exhaust', off: { shield: 'riot' }, pad: { kind: 'square' }, torso: { label: 'SEC-4' }, P: { a: '#45597c', b: '#e3e6ee', c: '#f2c14e' } });
+DES.ast_digger = mech('ast', { head: 'digger', back: 'cannons2', off: { drill: true }, legs: { w: 1.25, lx: 9.2 }, torso: { w: 17.4, label: 'DG-7' }, pad: {}, hand: 'drill', scale: 1.04, pivot: [19.6, -11] });
+DES.ast_merc = mech('ast', { head: 'merc', back: 'pods', pad: {}, padR: { col: '#8a8f99' }, P: { a: '#d98c2a' },
   pre(c, P) { part(c, pPoly([[-8, -20], [-28, -16], [-38, -4], [-34, -2], [-24, -10], [-6, -14]], 2), P.c); },
   extra(c, P) { part(c, pRect(-10, -22.6, 20, 5.4, 2.4), P.c, { d: 0.9 }); } });
 DES.ast_rockgiant = {
@@ -9243,7 +9138,7 @@ DES.sea_gull = {
     part(c, pRect(-6, -2.4, 8, 4.8, 1), P.d, { d: 0.6 });
   },
 };
-DES.sea_shark = mech('sea', { body: 'hunch', sig: 'dorsal', head: 'shark', back: 'tanks', off: { claw: true }, pad: {}, melee: { claw: 'claw' }, P: { a: '#6d8696', b: '#eef6f7', c: '#ff7a4a' } });
+DES.sea_shark = mech('sea', { head: 'shark', back: 'tanks', off: { claw: true }, pad: {}, melee: { claw: 'claw' }, P: { a: '#6d8696', b: '#eef6f7', c: '#ff7a4a' } });
 // クラーケン：深海作業艇を武装した大型機。潜水鐘のような装甲ドームから、関節でつながった機械の触手を伸ばす
 function krakenArm(c, P, pts, w0, w1, claw = true) {
   const n = pts.length, dir = i => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)]; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
@@ -9294,7 +9189,7 @@ DES.sea_kraken = {
   },
   pad: null,
 };
-DES.sea_orca = mech('sea', { body: 'brute', sig: 'dorsal', head: 'orca', back: 'fin', pad: {}, P: { a: '#1f2535', b: '#f2f6f8', c: '#ffcd45', d: '#0c0f18', w: '#2c3446', e: '#9ff3ff' } });
+DES.sea_orca = mech('sea', { head: 'orca', back: 'fin', pad: {}, P: { a: '#1f2535', b: '#f2f6f8', c: '#ffcd45', d: '#0c0f18', w: '#2c3446', e: '#9ff3ff' } });
 // リヴァイアサン：海竜型の大型機。うねる胴を装甲板で覆い、首の先の頭部（狙いをつける部分）からメガ粒子砲を撃つ
 DES.sea_leviathan = {
   f: 'sea', kind: 'mech', pivot: [6, -15], scale: 1.12, P: { a: '#1d6f9a', b: '#d8e6e0', c: '#ffcd45', d: '#0d1622', e: '#9ff3ff' },
@@ -9458,7 +9353,7 @@ DES.ugf_sapper = mech('ugf', { head: 'sapper', back: 'pack', pad: { kind: 'heavy
 DES.ugf_bulwark = mech('ugf', { head: 'bulwark', back: 'cannons2', pad: { kind: 'barrier' }, off: { shield: 'tower', big: 1.1 }, legs: { w: 1.32, lx: 9.4 }, torso: { w: 18 }, hand: 'cluster', scale: 1.06, pivot: [20, -11], P: { a: '#5a6f8e', b: '#dfe4ee', c: '#f2c14e' } });
 DES.ugf_dreadnought = mech('ugf', { head: 'dreadnought', back: 'bigcannon', pad: { kind: 'pauldron', col: '#f2f4fa' }, off: { shield: 'tower', big: 1.15 }, legs: { w: 1.38, lx: 9.8, shin: '#f2f4fa' }, torso: { w: 19, chest: '#f2f4fa', plate: '#22325e' }, hand: 'rail', scale: 1.12, pivot: [21, -11], P: { a: '#22325e', b: '#eef1f8', c: '#e8b84a', e: '#ffd36a' } });
 // 移民：格闘ハウンド → ベルセルク → ウォーロード
-DES.col_hound = mech('col', { body: 'hunch', sig: 'tail', head: 'hound', back: 'finpack', legs: { w: 0.9, lx: 7, flare: 1.3, shin: '#d9692c' }, torso: { w: 13.4 }, pad: { kind: 'slim', fin: 'R' }, off: { claw: true }, melee: { claw: 'claw' }, P: { a: '#17594f', c: '#ff8a3a' } });
+DES.col_hound = mech('col', { head: 'hound', back: 'finpack', legs: { w: 0.9, lx: 7, flare: 1.3, shin: '#d9692c' }, torso: { w: 13.4 }, pad: { kind: 'slim', fin: 'R' }, off: { claw: true }, melee: { claw: 'claw' }, P: { a: '#17594f', c: '#ff8a3a' } });
 DES.col_berserker = mech('col', { head: 'berserker', back: 'comet', pad: { kind: 'heavy', big: true, fin: 'both' }, legs: { w: 1.08, lx: 8, flare: 1.25, shin: '#b8532a' }, torso: { w: 15.6 }, P: { a: '#1b6f56', b: '#e7dcc0', c: '#ff6a2a', e: '#ff7a3a', beam: '#ffb46a' } });
 DES.col_warlord = mech('col', { head: 'warlord', back: 'crown', pad: { big: true, cape: true, fin: 'both' }, legs: { w: 1.3, lx: 9.6, flare: 1.25, shin: '#2b2a30' }, torso: { w: 18.6, core: '#ff8a3a', chest: '#2b2a30' }, hand: 'cluster', scale: 1.1, pivot: [21, -11], P: { a: '#1e7a5e', b: '#2b2a30', c: '#ffb04a', e: '#ffcf6a' } });
 // 月面：照射型シルフ → アリア → セレスティア
@@ -9479,12 +9374,12 @@ DES.psy_prophet = mech('psy', { head: 'prophet', back: 'mandorla', pad: {}, orbi
 DES.psy_abyss = mech('psy', { head: 'abyss', back: 'specter', legs: { kind: 'armor' }, pad: { big: true }, scale: 1.1, pivot: [19, -11], orbit: { n: 5, rx: 30, ry: 8, cy: -24, col: '#b06aff', speed: 1.2 }, P: { a: '#2a1a3a', b: '#120a1a', c: '#b06aff', e: '#c48aff', beam: '#d8b0ff', bone: '#d8d0e6' } });
 
 // ===================== 木星開拓同盟 =====================
-DES.jup_hopper = mech('jup', { body: 'mini', sig: 'reactor', head: 'hopper', back: 'orbs', pad: { kind: 'heavy' }, P: {} });
+DES.jup_hopper = mech('jup', { head: 'hopper', back: 'orbs', pad: { kind: 'heavy' }, P: {} });
 DES.jup_pike = mech('jup', { head: 'pike', back: 'finpack', legs: { w: 0.9, lx: 7, flare: 1.2, shin: '#3a4f72' }, torso: { w: 13.6, chest: '#3a4f72' }, pad: { kind: 'slim', col: '#3a4f72' }, P: { a: '#3a4f72', c: '#ff9a3a' } });
-DES.jup_ranger = mech('jup', { body: 'stocky', sig: 'radar', head: 'ranger', back: 'cannons2', pad: { kind: 'heavy', col: '#5f7048' }, torso: { chest: '#5f7048' }, legs: { shin: '#5f7048' }, P: { a: '#5a6a48' } });
-DES.jup_bastion = mech('jup', { body: 'brute', sig: 'horns', head: 'bastion', back: 'orbs', pad: { kind: 'barrier' }, off: { shield: 'tower', big: 1.1 }, legs: { w: 1.34, lx: 9.6 }, torso: { w: 18.4 }, hand: 'cannon2', scale: 1.07, pivot: [20, -11] });
+DES.jup_ranger = mech('jup', { head: 'ranger', back: 'cannons2', pad: { kind: 'heavy', col: '#5f7048' }, torso: { chest: '#5f7048' }, legs: { shin: '#5f7048' }, P: { a: '#5a6a48' } });
+DES.jup_bastion = mech('jup', { head: 'bastion', back: 'orbs', pad: { kind: 'barrier' }, off: { shield: 'tower', big: 1.1 }, legs: { w: 1.34, lx: 9.6 }, torso: { w: 18.4 }, hand: 'cannon2', scale: 1.07, pivot: [20, -11] });
 DES.jup_storm = mech('jup', { head: 'storm', back: 'ring', pad: { kind: 'pauldron' }, legs: { w: 1.06, lx: 8 }, torso: { w: 15.6 }, P: { a: '#4a5562', b: '#ece6d6' } });
-DES.jup_raptor = mech('jup', { body: 'hunch', head: 'raptor', back: 'bigwings', legs: { w: 0.9, lx: 7, flare: 1.25 }, torso: { w: 13.8 }, pad: { kind: 'slim' }, P: { a: '#3e4854' } });
+DES.jup_raptor = mech('jup', { head: 'raptor', back: 'bigwings', legs: { w: 0.9, lx: 7, flare: 1.25 }, torso: { w: 13.8 }, pad: { kind: 'slim' }, P: { a: '#3e4854' } });
 DES.jup_colossus = mech('jup', { head: 'colossus', back: 'orbs', pad: { kind: 'barrier', col: '#e2dccb' }, off: { shield: 'tower', big: 1.15 }, legs: { w: 1.4, lx: 10, shin: '#e2dccb' }, torso: { w: 19.4, chest: '#e2dccb' }, hand: 'mega', scale: 1.13, pivot: [21, -11], P: { a: '#3c4652', c: '#e8a050' } });
 DES.jup_sovereign = mech('jup', { head: 'sovereign', back: 'ring', pad: { kind: 'pauldron', col: '#ece6d6' }, legs: { w: 1.12, lx: 8.4, shin: '#ece6d6' }, torso: { w: 16.6, core: '#c8ff6a' }, scale: 1.08, pivot: [19, -11], P: { a: '#2e3640', b: '#ece6d6', c: '#e8c050' } });
 DES.jup_raptor_v = mech('jup', { head: 'raptor', back: 'bigwings', legs: { w: 0.9, lx: 7, flare: 1.25 }, torso: { w: 13.8 }, pad: { kind: 'slim' }, P: { a: '#8a2a2a', b: '#ece6d6', c: '#ffcf6a', e: '#ffe27a', beam: '#ffe9a6' } });
@@ -9499,10 +9394,10 @@ DES.sea_marlin_n = mech('sea', { head: 'marlin', back: 'tanks', pad: { fin: 'bot
 DES.psy_prophet_n = mech('psy', { head: 'prophet', back: 'mandorla', pad: {}, orbit: { n: 5, rx: 28, ry: 7, cy: -22, col: '#c48aff', speed: 1.1 }, P: { a: '#2a2234', b: '#120e1a', c: '#c8b0ff', e: '#c48aff', beam: '#e0c8ff', bone: '#e8e0f0' } });
 
 // ===================== 天柱同盟 =====================
-DES.orb_rigger = mech('orb', { body: 'stocky', sig: 'crane', head: 'rigger', back: 'lifepack', pad: { kind: 'square', num: '02' }, legs: { w: 1.08 }, torso: { w: 15.4 }, off: { claw: true }, P: { a: '#e2e6ee' } });
-DES.orb_astro = mech('orb', { body: 'mini', sig: 'dish', head: 'astro', back: 'lifepack', pad: { kind: 'square', num: '07' }, torso: { chest: '#eef1f6' }, P: { a: '#e0742e' } });
+DES.orb_rigger = mech('orb', { head: 'rigger', back: 'lifepack', pad: { kind: 'square', num: '02' }, legs: { w: 1.08 }, torso: { w: 15.4 }, off: { claw: true }, P: { a: '#e2e6ee' } });
+DES.orb_astro = mech('orb', { head: 'astro', back: 'lifepack', pad: { kind: 'square', num: '07' }, torso: { chest: '#eef1f6' }, P: { a: '#e0742e' } });
 DES.orb_glider = mech('orb', { head: 'glider', back: 'wings', legs: { w: 0.9, lx: 7, flare: 1.15 }, torso: { w: 13.4 }, pad: { kind: 'slim' }, P: { b: '#2f5f9a' } });
-DES.orb_tether = mech('orb', { body: 'brute', sig: 'reactor', head: 'tether', back: 'cannons2', pad: { kind: 'heavy' }, legs: { w: 1.2, lx: 8.6 }, torso: { w: 16.6 }, hand: 'rail', scale: 1.04, pivot: [19.6, -11] });
+DES.orb_tether = mech('orb', { head: 'tether', back: 'cannons2', pad: { kind: 'heavy' }, legs: { w: 1.2, lx: 8.6 }, torso: { w: 16.6 }, hand: 'rail', scale: 1.04, pivot: [19.6, -11] });
 DES.orb_vanguard = mech('orb', { head: 'vanguard', back: 'solar', pad: { kind: 'pauldron' }, off: { shield: 'round' } });
 DES.orb_stella = mech('orb', { head: 'stella', back: 'solar', legs: { w: 0.92, lx: 7.2, flare: 1.2 }, torso: { w: 14 }, pad: { kind: 'slim' }, P: { b: '#2a3a66', c: '#ffb04a' } });
 DES.orb_pillar = mech('orb', { head: 'pillar', back: 'bigcannon', pad: { kind: 'barrier' }, off: { shield: 'tower', big: 1.12 }, legs: { w: 1.38, lx: 9.8 }, torso: { w: 19, core: '#7fd8ff' }, hand: 'mega', scale: 1.12, pivot: [21, -11], P: { b: '#26355a' } });
